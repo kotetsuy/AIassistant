@@ -311,7 +311,7 @@ LLM の最初の一文の生成と VOICEVOX 合成が支配的なため。
 - **PyTorch (ROCm) は gfx1151 専用ホイールが必須**。`repo.amd.com/rocm/whl/gfx1151/` の
   `torch==2.8.0+rocm7.12.0` / `torchaudio==2.8.0a0+rocm7.12.0` を使う。汎用の
   `whl-multi-arch` 版は実行時に `hipErrorInvalidImage` (`kpack_load_code_object failed with
-  error: 13`) で **全 GPU 操作が落ちる**。torch はシステム ROCm 10.0 とは別に
+  error: 13`) で **全 GPU 操作が落ちる**。torch はシステム ROCm 10.2 とは別に
   `rocm-sdk-libraries-gfx1151` (7.12) を同梱する。torch を先に import すると
   CTranslate2 もロード済みランタイムを利用する。実際のロード先は `ldd` だけでは
   判定できないため、[ROCm 10 検証手順](docs/ROCM10.md) を参照。

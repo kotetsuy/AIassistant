@@ -5,7 +5,7 @@
 
 ## 構成
 
-- システム SDK: ROCm 10.0.0 (`amdrocm-core-sdk10.0-gfx1151`)。
+- システム SDK: ROCm 10.2.0 (`amdrocm-core-sdk10.2-gfx1151`)。
 - 音声用 `ttllm/.venv`: torch 2.8.0+rocm7.12.0 / torchaudio 2.8.0a0+rocm7.12.0 を維持。
 - torch を CTranslate2 / WhisperX より先に import する。
 - `HSA_OVERRIDE_GFX_VERSION` は設定しない。
@@ -14,12 +14,16 @@
 既存 pyannote が必要とする API が消える。過去の PHASE0 記録にある
 「CTranslate2 はシステム 7.14 を使う」という説明は、実ロード先の検証で訂正された。
 
+2026-11-24 に ROCm 10.2.0 / Radeon 8060S で GPU 行列演算、CTranslate2 の
+デバイス認識、NeMo と WhisperX の同一プロセスでの9音源の転写、llama.cpp の
+デバイス認識を確認した。ブラウザからの一連の音声対話は未検証。
+
 ## 既存環境を移行する場合
 
 AMD の stable リポジトリは
 `https://stable.repo.amd.com/rocm/core/packages/ubuntu2604/`。
 既存の鍵は上書き前に比較する。旧 SDK は新 SDK の動作確認まで保持し、
-インストール前に `apt-get -s install amdrocm-core-sdk10.0-gfx1151` で変更内容を確認する。
+インストール前に `apt-get -s install amdrocm-core-sdk10.2-gfx1151` で変更内容を確認する。
 OS のパッケージ更新はアプリの `install.sh` では実行しない。
 
 `readlink -f /opt/rocm/core` と `/opt/rocm/core/.info/version` で有効な SDK を確認する。

@@ -107,8 +107,8 @@ The one-shot path is untouched and still used whenever streaming is off or unava
 
 - **OS** : Ubuntu 26.04 (resolute)
 - **GPU** : AMD Ryzen AI Max+ 395 / Radeon 8060S (gfx1151, 48GB VRAM)
-- **ROCm** : 10.0.0 (`/opt/rocm`). On Ubuntu 26.04 it can be installed natively via apt
-  (`amdrocm-core-sdk10.0-gfx1151` from `stable.repo.amd.com/rocm/core/packages/ubuntu2604`).
+- **ROCm** : 10.2.0 (`/opt/rocm`). On Ubuntu 26.04 it can be installed natively via apt
+  (`amdrocm-core-sdk10.2-gfx1151` from `stable.repo.amd.com/rocm/core/packages/ubuntu2604`).
   The in-tree amdgpu kernel driver already supports gfx1151, so DKMS / `amdgpu-install` are not needed.
 - **Python** : system 3.14 / each venv is 3.12 (pinned via `.python-version`)
 - **Docker** : 29.x (for VOICEVOX)

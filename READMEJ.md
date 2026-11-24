@@ -65,8 +65,8 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 
 - **OS** : Ubuntu 26.04 (resolute)
 - **GPU** : AMD Ryzen AI Max+ 395 / Radeon 8060S (gfx1151、48GB VRAM)
-- **ROCm** : 10.0.0 (`/opt/rocm`)。Ubuntu 26.04 では apt でネイティブ導入できます
-  (`amdrocm-core-sdk10.0-gfx1151` を `stable.repo.amd.com/rocm/core/packages/ubuntu2604` から)。
+- **ROCm** : 10.2.0 (`/opt/rocm`)。Ubuntu 26.04 では apt でネイティブ導入できます
+  (`amdrocm-core-sdk10.2-gfx1151` を `stable.repo.amd.com/rocm/core/packages/ubuntu2604` から)。
   カーネル同梱 amdgpu が gfx1151 対応済みなので DKMS / `amdgpu-install` は不要。
 - **Python** : system 3.14 / 各 venv は 3.12 (`.python-version` で固定)
 - **Docker** : 29.x (VOICEVOX 用)
