@@ -16,7 +16,7 @@ Browser (three-vrm)
     three-vrm server (port 8000)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
-         ├─ STT: NeMo Speech (default) or WhisperX-ROCm (fallback)
+         ├─ STT: Japanese Parakeet dialogue (default), NeMo or WhisperX-ROCm
          └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
@@ -66,15 +66,13 @@ Browser (three-vrm)
 
 ## STT backends
 
-Speech recognition runs on **NeMo Speech** (`nvidia/nemotron-3.5-asr-streaming-0.6b`) by
-default, with **WhisperX-ROCm** kept as a runtime fallback. Both live in the same venv, so
-if NeMo fails to load or throws mid-request, the bridge switches over and keeps answering —
-loudly, at WARNING level and in `/health`, because a silent switch to a different model is
-the worst outcome.
+Speech recognition defaults to the **Japanese Parakeet dialogue** model, using batch inference without automatic fallback. NeMo and WhisperX remain available; `auto` selects NeMo and falls back to WhisperX on failure, reporting the switch in logs and `/health`.
 
 | `STT_BACKEND` | Behaviour |
 |---|---|
-| `auto` (default) | NeMo, falling back to WhisperX on failure |
+| `parakeet` (default) | Japanese Parakeet dialogue, batch inference |
+| `haas` | Japanese Haas, batch inference |
+| `auto` | NeMo, falling back to WhisperX on failure |
 | `nemo` | NeMo only; a failure is a failure |
 | `whisperx` | WhisperX only (the pre-migration behaviour) |
 
@@ -132,7 +130,7 @@ cd ~
 git clone https://github.com/kotetsuy/AIassistant.git
 git clone https://github.com/ggml-org/llama.cpp.git
 
-# NeMo Speech — the default STT backend. The rocm-inference branch carries the
+# NeMo Speech — an STT backend. The rocm-inference branch carries the
 # ROCm fix; without it the model will not load on an AMD GPU.
 git clone -b rocm-inference https://github.com/kotetsuy/Speech.git
 ```
@@ -456,10 +454,8 @@ Stop everything: `~/AIassistant/stop_all.sh`
 Services start concurrently, overlapping LLM loading with STT loading and warmup.
 Chrome opens after all HTTP health checks and STT warmup succeed. Startup logs show
 elapsed seconds and total readiness time; STT warmup failure fails the launch.
-Right after ttllm comes up, `/warmup` is called to load the STT model *and* run one
-throwaway inference, so the very first utterance isn't slow. Loading alone is not enough for
-NeMo: without the warmup pass the first request pays ~2.8s of kernel compilation.
-The whole warmup takes about 33s (NeMo load 25s + warmup pass 3s + WhisperX preload 1s).
+Right after ttllm comes up, `/warmup` loads the selected STT model and runs an initial
+inference. Warmup time depends on the model and whether GPU kernels are already cached.
 
 ## Using the browser UI
 

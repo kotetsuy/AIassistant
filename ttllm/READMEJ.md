@@ -1,6 +1,6 @@
-# ttllm — WhisperX ↔ llama.cpp ブリッジ
+# ttllm — 音声認識と llama.cpp のブリッジ
 
-WhisperX（音声認識）と llama.cpp（`llama-server`）を繋ぐ、最小構成の FastAPI ブリッジサービスです。音声を投げると文字起こし → LLM 応答までをひとまとめに返します。`three-vrm` など AIassistant パイプラインのフロントから直接叩くことを想定しています。
+音声認識と llama.cpp（`llama-server`）を繋ぐ FastAPI ブリッジです。音声の文字起こしと LLM 応答をまとめて返します。既定の音声認識は日本語 Parakeet 会話版です。
 
 ## 構成
 
@@ -20,7 +20,7 @@ WhisperX 単体の venv とは別です。ROCm 10 の確認は [移行手順](..
 - システム ROCm 10.0 と gfx1151 GPU。共用 venv は torch 2.8.0+rocm7.12.0 / torchaudio 2.8.0a0+rocm7.12.0 を使用
 - `Speech`（rocm-inference ブランチ）と `whisperX-rocm` のリンク、ビルド済み CTranslate2-ROCm
 - `~/llama.cpp/build/bin/llama-server` がビルド済みであること（MTP 対応のため master 最新を推奨）
-- Qwen3.6 モデル: `~/AIassistant/qwen3.6/Qwen3.6-27B-MTP-Q8_0.gguf`
+- Qwen3.6 モデル: `~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`
 
 ## セットアップ
 
@@ -29,19 +29,18 @@ cd ~/AIassistant/ttllm
 ./install.sh
 ```
 
-NeMo / WhisperX とブリッジの依存を共用 venv にインストールします。
+NeMo / WhisperX とブリッジの依存を共用 venv にインストールし、既定の Parakeet 会話版モデルもダウンロードします。
 
 ## 起動
 
-**1. llama-server を立ち上げる**（別ターミナル、MTP 投機デコード有効）
+**1. llama-server を立ち上げる**（別ターミナル）
 
 ```bash
 cd ~/llama.cpp/build/bin
 ./llama-server \
-    -m ~/AIassistant/qwen3.6/Qwen3.6-27B-MTP-Q8_0.gguf \
+    -m ~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf \
     --host 127.0.0.1 --port 9931 \
-    -ngl 99 -c 8192 \
-    --spec-type draft-mtp
+    -ngl 99 -c 8192 -fit off
 ```
 
 **2. ブリッジを立ち上げる**
@@ -57,8 +56,8 @@ cd ~/AIassistant/ttllm
 
 | メソッド | パス            | 用途 |
 | -------- | --------------- | ---- |
-| GET      | `/health`       | 本体 / WhisperX / llama-server の到達状況 |
-| POST     | `/warmup`       | WhisperX モデルを先読みして初回遅延を消す |
+| GET      | `/health`       | STT バックエンドの状態と llama-server の到達状況 |
+| POST     | `/warmup`       | 選択中の STT モデルを読み込む |
 | POST     | `/transcribe`   | 音声 → テキスト（LLM を経由しない） |
 | POST     | `/chat`         | テキスト → LLM 応答 |
 | POST     | `/voice_chat`   | 音声 → 文字起こし + LLM 応答をまとめて返す |
@@ -113,11 +112,11 @@ curl -X POST http://localhost:8001/warmup
 
 | 変数                    | 既定値      | 説明 |
 | ----------------------- | ----------- | ---- |
-| `STT_BACKEND`           | `auto`      | `nemo` / `whisperx` / `auto`。`auto` は NeMo を使い、失敗したら `STT_FALLBACK` へ切り替えて以後そのまま |
+| `STT_BACKEND`           | `parakeet`  | `nemo` / `parakeet` / `haas` / `whisperx` / `auto`。`auto` は NeMo を使い、失敗したら `STT_FALLBACK` へ切り替えて以後そのまま |
 | `STT_FALLBACK`          | `whisperx`  | `auto` 時のフォールバック先。`none` で無効化 |
 | `STT_EAGER_FALLBACK`    | `1`         | warmup でフォールバック先も先読みする。`0` にすると初回フォールバック時にロード待ちが発生する |
 
-`run.sh` は `STT_BACKEND=auto` / `nemo` の場合、HIP 初期化前に
+`run.sh` は `STT_BACKEND=auto` / `nemo` / `parakeet` / `haas` の場合、HIP 初期化前に
 `GPU_MAX_HW_QUEUES=1` を設定します（既存の値も上書き）。本機で NeMo の GPU グラフ実行後に
 GPU 使用率が待機中も 100% に張り付く現象を回避するためです。`whisperx` 指定時はこの変数を変更しません。
 `auto` で WhisperX にフォールバックした場合も、同じプロセスでは値は `1` のままです。
@@ -129,7 +128,7 @@ GPU 使用率が待機中も 100% に張り付く現象を回避するためで�
 curl -s localhost:8001/health | jq .stt
 ```
 
-### NeMo (既定バックエンド)
+### NeMo
 
 | 変数                    | 既定値                                        | 説明 |
 | ----------------------- | --------------------------------------------- | ---- |
@@ -137,6 +136,36 @@ curl -s localhost:8001/health | jq .stt
 | `NEMO_LANGUAGE`         | `ja-JP`                                       | **`ja` 単体は不可**。`prompt_dictionary` のキー |
 | `NEMO_DEVICE`           | `cuda`                                        | ROCm も `cuda` と名乗る |
 | `NEMO_ATT_CONTEXT_SIZE` | `[56,13]`                                     | ストリーミングのチャンク長。`[左,右]` は 80ms フレーム単位で、チャンク長 = (右+1)×80ms。`[56,13]`=1120ms / `[56,1]`=160ms |
+
+### 日本語 Parakeet
+
+既定では日本語会話版を使います。通常の一括音声認識に対応し、ストリーミングには対応していません。自動フォールバックしません。
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `PARAKEET_MODEL` | `bench/models/parakeet-ja-dialogue/parakeet-tdt_ctc-0.6b-ja-dialogue.nemo` | モデルファイルの絶対パス。既定値はリポジトリを基準に解決 |
+| `PARAKEET_DEVICE` | `cuda` | ROCm GPU を使用。CPU の場合は `cpu` |
+
+### Haas 日本語音声認識
+
+`STT_BACKEND=haas ./ttllm/run.sh` で選択します。一括認識のみ対応し、明示選択時は自動フォールバックしません。既定では `bench/models/haas-ja/Haas-ja-v1.0.nemo`、`bench/haas-rocm/src` の公式推論コード、`bench/haas-deps` の flash-linear-attention 0.5.2 と fla-core 0.5.2 を使用します。それぞれ `HAAS_MODEL`、`HAAS_SOURCE`、`HAAS_DEPS` で変更できます。`HAAS_DEVICE` の既定値は `cuda`（ROCm）です。
+
+本機では Haas-ASR `acc614f68769dcbfae9dba96b48439c4a66295af` と既存の ROCm PyTorch/Triton を使用して確認しました。公式実装は CUDA を要件としていますが、本機では FLA の ROCm カーネルで推論できました。初回は Triton カーネルのコンパイルに時間がかかります。検証結果は [比較記録](../bench/qwen4-comparison/haas-results.md) を参照してください。
+
+Haas は共用環境を変更せず、以下のようにモデルと依存ライブラリを別ディレクトリに用意できます。実行前に `./install.sh` で共用 venv を作成してください。
+
+```bash
+cd ~/AIassistant
+git clone https://github.com/third-intelligence/Haas-ASR.git bench/haas-rocm
+git -C bench/haas-rocm checkout acc614f68769dcbfae9dba96b48439c4a66295af
+uv pip install --python ttllm/.venv/bin/python --target bench/haas-deps --no-deps \
+  flash-linear-attention==0.5.2 fla-core==0.5.2
+ttllm/.venv/bin/hf download third-intelligence/Haas-ja-v1.0 Haas-ja-v1.0.nemo \
+  --local-dir bench/models/haas-ja
+STT_BACKEND=haas ./ttllm/run.sh
+```
+
+重みのライセンスは [Haas のモデルカード](https://huggingface.co/third-intelligence/Haas-ja-v1.0)を参照してください。既定の Parakeet 会話版は [CC BY 4.0](https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue) です。
 
 ### whisperX (フォールバック)
 

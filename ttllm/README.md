@@ -4,8 +4,7 @@ A minimal FastAPI bridge that wires speech recognition to llama.cpp
 (`llama-server`). POST audio in, get a transcript and an LLM reply back in one
 call. Meant to be called directly from the `three-vrm` frontend.
 
-STT runs on **NeMo Speech** by default with **WhisperX-ROCm** as a runtime
-fallback; see [STT backends](#stt-backends) below.
+STT defaults to the **Japanese Parakeet dialogue** model. Select `auto` for NeMo with WhisperX runtime fallback; see [STT backends](#stt-backends) below.
 
 ## Layout
 
@@ -15,7 +14,9 @@ ttllm/
 ├── stt/         # STT backends
 │   ├── base.py       # STTBackend ABC
 │   ├── audio.py      # ffmpeg decode → 16kHz mono + tail padding
-│   ├── nemo.py       # NeMoBackend (default)
+│   ├── parakeet.py   # Japanese dialogue Parakeet (default)
+│   ├── haas.py       # Haas Japanese ASR (optional)
+│   ├── nemo.py       # NeMoBackend
 │   ├── whisperx.py   # WhisperXBackend (fallback)
 │   ├── streaming.py  # cache-aware streaming session
 │   └── __init__.py   # STTRouter (selection + fallback)
@@ -74,8 +75,8 @@ Listens on `http://0.0.0.0:8001` by default. Swagger UI is at
 
 | Method | Path | Purpose |
 | ------ | ---- | ------- |
-| GET    | `/health`     | Reachability of self / WhisperX / llama-server |
-| POST   | `/warmup`     | Preload the WhisperX model to remove first-call latency |
+| GET    | `/health`     | Active STT backend and llama-server reachability |
+| POST   | `/warmup`     | Load and warm up the selected STT model |
 | POST   | `/transcribe` | Audio → text (no LLM) |
 | POST   | `/chat`       | Text → LLM reply |
 | POST   | `/voice_chat` | Audio → transcript + LLM reply, in one call |
@@ -140,7 +141,9 @@ curl -X POST http://localhost:8001/warmup
 | `BRIDGE_HOST`          | `0.0.0.0`               | |
 | `BRIDGE_PORT`          | `8001`                  | |
 | `TTLLM_VENV`           | `~/AIassistant/ttllm/.venv` | Path of the shared venv (holds both STT backends) |
-| `STT_BACKEND`          | `auto`                  | `nemo` / `whisperx` / `auto` |
+| `STT_BACKEND`          | `parakeet`              | `parakeet` / `haas` / `nemo` / `whisperx` / `auto` |
+| `PARAKEET_MODEL`       | `bench/models/parakeet-ja-dialogue/parakeet-tdt_ctc-0.6b-ja-dialogue.nemo` | Model path, resolved relative to the repository by default |
+| `PARAKEET_DEVICE`      | `cuda`                  | ROCm reports itself as `cuda` |
 | `STT_FALLBACK`         | `whisperx`              | Fallback for `auto`; `none` disables it |
 | `STT_EAGER_FALLBACK`   | `1`                     | Preload the fallback during warmup |
 | `NEMO_MODEL`           | `nvidia/nemotron-3.5-asr-streaming-0.6b` | |
@@ -150,7 +153,7 @@ curl -X POST http://localhost:8001/warmup
 
 ## STT backends
 
-For `STT_BACKEND=auto` or `nemo`, `run.sh` sets `GPU_MAX_HW_QUEUES=1`
+For `STT_BACKEND=auto`, `nemo`, `parakeet`, or `haas`, `run.sh` sets `GPU_MAX_HW_QUEUES=1`
 before HIP initialization, overriding any inherited value. This avoids persistent
 100% idle GPU usage after NeMo GPU graph execution on this machine. Explicit
 `whisperx` mode leaves this variable unchanged. An `auto` process keeps the value

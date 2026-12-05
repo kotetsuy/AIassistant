@@ -15,7 +15,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
     three-vrm サーバ (port 8000)
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
-         ├─ STT: NeMo Speech (既定) / WhisperX-ROCm (フォールバック)
+         ├─ STT: 日本語 Parakeet 会話版 (既定) / NeMo / WhisperX-ROCm
          └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
@@ -75,15 +75,13 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 
 ## STT バックエンド
 
-音声認識は既定で **NeMo Speech**(`nvidia/nemotron-3.5-asr-streaming-0.6b`)を使い、
-**WhisperX-ROCm** を実行時フォールバックとして残しています。両方が同じ venv に同居して
-いるので、NeMo がロードに失敗しても推論中に落ちても、その場で切り替わって応答を継続します。
-切り替わったことは WARNING ログと `/health` に必ず出します — **無言で別モデルに変わるのが
-一番まずい**ためです。
+音声認識は既定で **日本語 Parakeet 会話版**を使います。一括認識のみ対応し、自動フォールバックはありません。従来の NeMo と WhisperX も選択できます。`auto` 指定時は NeMo の失敗時に WhisperX へ切り替え、WARNING ログと `/health` に記録します。
 
 | `STT_BACKEND` | 挙動 |
 |---|---|
-| `auto`(既定) | NeMo を使い、失敗したら WhisperX へフォールバック |
+| `parakeet`(既定) | 日本語 Parakeet 会話版。一括認識 |
+| `haas` | Haas 日本語モデル。一括認識 |
+| `auto` | NeMo を使い、失敗したら WhisperX へフォールバック |
 | `nemo` | NeMo のみ。失敗は失敗として扱う |
 | `whisperx` | WhisperX のみ(移植前と同じ挙動) |
 
@@ -97,7 +95,7 @@ WhisperX の方が正確**です。実測値は [`docs/STT移植_PHASE3.md`](./d
 
 ### ストリーミング STT(任意)
 
-NeMo は cache-aware ストリーミングにも対応しています。発話中からブラウザが生 PCM を
+`STT_BACKEND=nemo` または `auto` の NeMo は cache-aware ストリーミングにも対応しています。発話中からブラウザが生 PCM を
 WebSocket で送るので、**発話の長さによらず、話し終えてから 50〜100ms で転写が確定**します
 (一括経路は 250〜550ms で、発話が長いほど伸びます)。
 
@@ -126,7 +124,7 @@ cd ~
 git clone https://github.com/kotetsuy/AIassistant.git
 git clone https://github.com/ggml-org/llama.cpp.git
 
-# NeMo Speech — 既定の STT バックエンド。ROCm 対応差分は rocm-inference
+# NeMo Speech — STT バックエンドの一つ。ROCm 対応差分は rocm-inference
 # ブランチにしか入っていないので、必ずこのブランチを取得すること。
 git clone -b rocm-inference https://github.com/kotetsuy/Speech.git
 ```

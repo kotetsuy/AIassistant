@@ -19,13 +19,13 @@ export HIP_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES:-0}"
 export LD_LIBRARY_PATH="/usr/local/lib:${ROCM_PATH}/lib:${ROCM_PATH}/lib/llvm/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 # STT バックエンド。auto は NeMo を使い、失敗したら whisperX に落ちる。
-export STT_BACKEND="${STT_BACKEND:-auto}"
+export STT_BACKEND="${STT_BACKEND:-parakeet}"
 export STT_FALLBACK="${STT_FALLBACK:-whisperx}"
 
 # NeMo の HIP グラフ実行後に GPU 使用率が 100% のままになる現象を回避する。
 # HIP 初期化前に設定する必要がある。auto は最初に NeMo をロードする。
 case "${STT_BACKEND,,}" in
-    auto|nemo) export GPU_MAX_HW_QUEUES=1 ;;
+    auto|nemo|parakeet|haas) export GPU_MAX_HW_QUEUES=1 ;;
 esac
 
 # 初音(最初の発話)を早めるため、最初の一文を短く言い切らせる。

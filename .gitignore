@@ -42,6 +42,14 @@ env/
 *.bin
 *.pt
 *.onnx
+*.nemo
+
+# ローカル取得したモデル・依存ソースと実験用の音声原本
+bench/models/
+bench/haas-deps/
+bench/haas-rocm/
+bench/qwen4-comparison/*.wav
+bench/qwen4-comparison/*.json
 
 # ずんだもん VRM (VN3 ライセンス、各自公式から DL する想定)
 zundavrm/

@@ -71,6 +71,11 @@ echo "Caching the NeMo ASR model..."
 "$VENV/bin/hf" download nvidia/nemotron-3.5-asr-streaming-0.6b \
     nemotron-3.5-asr-streaming-0.6b.nemo >/dev/null
 
+echo "Downloading the default Japanese dialogue Parakeet model..."
+"$VENV/bin/hf" download dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue \
+    parakeet-tdt_ctc-0.6b-ja-dialogue.nemo \
+    --local-dir "$(dirname "$(dirname "$(readlink -f "$0")")")/bench/models/parakeet-ja-dialogue" >/dev/null
+
 # auto preloads WhisperX too; its weights must also be available offline.
 echo "Caching the WhisperX fallback model..."
 "$VENV/bin/hf" download mobiuslabsgmbh/faster-whisper-large-v3-turbo \

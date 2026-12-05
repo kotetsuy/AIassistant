@@ -1,9 +1,10 @@
 """STT backend selection and fallback.
 
-STT_BACKEND=nemo|whisperx|auto  (default: auto)
+STT_BACKEND=nemo|parakeet|haas|whisperx|auto  (default: parakeet)
     auto   -- use NeMo; on load or inference failure, fall back to STT_FALLBACK
               and stay there for the rest of the process.
     nemo   -- NeMo only. A failure is a failure.
+    parakeet -- Japanese dialogue model only. A failure is a failure.
     whisperx -- whisperX only.
 
 STT_FALLBACK=whisperx|none      (default: whisperx)
@@ -25,11 +26,11 @@ from .base import STTBackend
 
 logger = logging.getLogger("uvicorn.error")
 
-REQUESTED = os.getenv("STT_BACKEND", "auto").lower()
+REQUESTED = os.getenv("STT_BACKEND", "parakeet").lower()
 FALLBACK = os.getenv("STT_FALLBACK", "whisperx").lower()
 EAGER_FALLBACK = os.getenv("STT_EAGER_FALLBACK", "1") not in ("0", "false", "no")
 
-_VALID = ("nemo", "whisperx", "auto")
+_VALID = ("nemo", "parakeet", "haas", "whisperx", "auto")
 
 
 class STTRouter:
@@ -99,6 +100,14 @@ class STTRouter:
 
 
 def _make(name: str) -> STTBackend:
+    if name == "haas":
+        from .haas import HaasBackend
+
+        return HaasBackend()
+    if name == "parakeet":
+        from .parakeet import ParakeetBackend
+
+        return ParakeetBackend()
     if name == "nemo":
         from .nemo import NeMoBackend
 
