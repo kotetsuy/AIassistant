@@ -14,7 +14,7 @@ Browser (three-vrm)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
          ├─ STT: NeMo Speech (default) / WhisperX-ROCm (fallback)
-         └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
          ↓ WS (audio + visemes)
@@ -75,9 +75,8 @@ doesn't wait for the server's `turn_start` to arrive, the UI feels instantly res
 
 ## The MTP-vs-MoE decision (LLM history)
 
-The current default LLM is **Qwen3.6-35B-A3B (MoE, Q4_K_XL, ~21GB)**, which `start_all.sh`
-launches with `-fit off` (no `--spec-type`). This is a switch away from the earlier dense
-Qwen3.6-27B + MTP speculative decoding setup. The rationale is recorded below.
+The current default LLM is **Qwen4-35B-A3B (MoE, Q4_K)**. The sections below document
+the earlier switch from Qwen3.6-27B with MTP to Qwen3.6-35B-A3B.
 
 ### Old setup: Qwen3.6-27B + MTP speculative decoding
 

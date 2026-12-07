@@ -17,7 +17,7 @@ Browser (three-vrm)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
          ├─ STT: Japanese Parakeet dialogue (default), NeMo or WhisperX-ROCm
-         └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
          ↓ WS (audio + visemes)
@@ -34,9 +34,8 @@ Browser (three-vrm)
 | Path | Role | Port |
 |---|---|---|
 | `voicevox/` | VOICEVOX Engine (Docker, CPU inference) | 50021 |
-| `~/llama.cpp/build/bin/llama-server` | Qwen3.6 inference (MoE, ~3B active) | 9931 |
-| `qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf` | LLM model (MoE, ~21GB) | — |
-| `qwen3.6/mmproj-F16.gguf` | Vision encoder (optional, for multimodal) | — |
+| `~/llama.cpp/build/bin/llama-server` | Qwen4 inference (MoE, ~3B active) | 9931 |
+| `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM model (Q4_K, three shards) | — |
 | `ttllm/` | FastAPI bridge (STT + llama.cpp), shared venv at `ttllm/.venv` | 8001 |
 | `ttllm/stt/` | STT backends: `nemo.py` (default), `whisperx.py` (fallback), `streaming.py` | — |
 | `three-vrm/` | aiohttp server + VRM viewer (HTML/three-vrm) | 8000 |
@@ -47,7 +46,7 @@ Browser (three-vrm)
 | `Speech/` | NeMo Speech, ROCm branch (symlink to `~/Speech`, branch `rocm-inference`) | — |
 | `whisperX-rocm/` | ROCm fork of WhisperX (symlink to `~/whisperx/whisperX-rocm`) | — |
 
-> :pencil: The default LLM on all CPUs is **Qwen3.6-35B-A3B (MoE)**.
+> :pencil: The default LLM on all CPUs is **Qwen4-35B-A3B (MoE)**.
 > On Ryzen AI Max+ 395, use `LLAMA_BACKEND=nemotron ./start_all.sh` to select
 > Nemotron 3.5 Bolt 74B-A9B. Place the model at
 > `~/nemotron-3-5-bolt-74b-a9b-24gb/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf`.
@@ -121,7 +120,7 @@ For detailed setup, refer to the `READMEJ.md` in each subdirectory:
 
 ## 1. Fetch the repository and dependencies
 
-The main repository references `whisperX-rocm` / `Speech` / `llama.cpp` / `qwen3.6` via
+The main repository references `whisperX-rocm` / `Speech` / `llama.cpp` via
 symlinks, so first place the main repo and its dependencies **directly under your home
 directory**.
 
@@ -235,8 +234,7 @@ Verify:
 
 ## 4. Build llama.cpp with ROCm support
 
-Qwen3.6-35B-A3B is a **MoE + Mamba hybrid**, so it needs a reasonably recent llama.cpp that
-supports it. Pull the latest master and build.
+The Qwen4-35B-A3B GGUF requires a llama.cpp build with `qwen4exp` support.
 
 ```bash
 cd ~/llama.cpp
@@ -264,47 +262,29 @@ Post-build check:
 
 ---
 
-## 5. Download the Qwen3.6-35B-A3B (MoE) model
+## 5. Set up the Qwen4-35B-A3B model
 
-Fetch the model with `hf` (the huggingface CLI, formerly `huggingface-cli`). We use the
-Unsloth Dynamic Q4_K_XL quantization:
-
-```bash
-mkdir -p ~/qwen3.6
-hf download unsloth/Qwen3.6-35B-A3B-GGUF \
-  Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf mmproj-F16.gguf \
-  --local-dir ~/qwen3.6
-```
-
-The main model is about 21GB; the vision encoder (`mmproj-F16.gguf`, ~858MB) is only needed
-if you use multimodal input. Verify:
+Place all three GGUF files in `~/qwen4`. `start_all.sh` passes the first shard to llama-server.
 
 ```bash
-ls -lh ~/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf
-# ~20.8 GiB
+ls -lh ~/qwen4/Qwen4-35B-A3B-Q4_K-0000{1,2,3}-of-00003.gguf
 ```
-
-> Only about 3B active parameters are used per token, so it is fast despite the 34.66B total
-> (tg128 ≈ 50 t/s on the Ryzen AI Max+ 395). See `qwen3.6/READMEJ.md` for detailed benchmarks.
 
 ---
 
 ## 6. Create the symlinks inside AIassistant
 
-Make `llama.cpp` / `whisperX-rocm` / `Speech` / `qwen3.6` reachable from `~/AIassistant` via
-relative paths. Everything under AIassistant references these through the symlinks, never
-through absolute home paths.
+Make `llama.cpp` / `whisperX-rocm` / `Speech` reachable from `~/AIassistant` via
+relative paths.
 
 ```bash
 cd ~/AIassistant
 ln -sf ../llama.cpp llama.cpp
 ln -sf ../whisperx/whisperX-rocm whisperX-rocm
 ln -sf ../Speech Speech
-ln -sf ../qwen3.6 qwen3.6
 
 ls -la
 # llama.cpp -> ../llama.cpp
-# qwen3.6 -> ../qwen3.6
 # Speech -> ../Speech
 # whisperX-rocm -> ../whisperx/whisperX-rocm
 ```
@@ -401,7 +381,7 @@ cd ~/AIassistant
 The following services come up serially, with HTTP health checks gating each step:
 
 1. VOICEVOX (Docker, port 50021)
-2. llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+2. llama-server (Qwen4-35B-A3B MoE, port 9931)
 3. ttllm bridge (port 8001)
 4. STT warmup (POSTs to `/warmup` to load the model and run one throwaway inference)
 5. three-vrm server (port 8000)
@@ -443,7 +423,7 @@ If the first audio comes back in roughly 1 second, you're good.
 | window | command |
 |---|---|
 | 0 voicevox | `docker logs -f voicevox_engine` |
-| 1 llama | `llama-server -m Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
+| 1 llama | `llama-server -m Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
 | 2 ttllm | `ttllm/run.sh` (uvicorn) |
 | 3 three-vrm | `python3 three-vrm/server.py` |
 | 4 vtt | `vtt/run.sh --device USB` (CLI PTT, optional) |

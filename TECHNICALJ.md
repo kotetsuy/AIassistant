@@ -14,7 +14,7 @@
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
          ├─ STT: NeMo Speech (既定) / WhisperX-ROCm (フォールバック)
-         └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
          ↓ WS (audio + visemes)
@@ -72,9 +72,8 @@ steady state で測定 (2.56 秒の音声サンプル、float16、batch 8、Sile
 
 ## MTP と MoE の選択 (LLM の経緯)
 
-現在の既定 LLM は **Qwen3.6-35B-A3B (MoE, Q4_K_XL, 約 21GB)** で、`start_all.sh` はこれを
-`-fit off` で起動します (`--spec-type` は付けません)。これは以前の dense な
-Qwen3.6-27B + MTP 投機デコード構成から切り替えたものです。経緯を残しておきます。
+現在の既定 LLM は **Qwen4-35B-A3B (MoE, Q4_K)** です。以下は以前の
+Qwen3.6-27B + MTP 構成から Qwen3.6-35B-A3B に切り替えたときの記録です。
 
 ### 旧構成: Qwen3.6-27B + MTP 投機デコード
 

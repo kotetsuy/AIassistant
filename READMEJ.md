@@ -16,7 +16,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
          ├─ STT: 日本語 Parakeet 会話版 (既定) / NeMo / WhisperX-ROCm
-         └─ llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
          ↓ WS (audio + visemes)
@@ -32,9 +32,8 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | パス | 役割 | ポート |
 |---|---|---|
 | `voicevox/` | VOICEVOX Engine (Docker, CPU 推論) | 50021 |
-| `~/llama.cpp/build/bin/llama-server` | Qwen3.6 推論 (MoE, アクティブ約 3B) | 9931 |
-| `qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf` | LLM モデル (MoE, 約 21GB) | — |
-| `qwen3.6/mmproj-F16.gguf` | 視覚エンコーダ (任意、マルチモーダル用) | — |
+| `~/llama.cpp/build/bin/llama-server` | Qwen4 推論 (MoE, アクティブ約 3B) | 9931 |
+| `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM モデル（Q4_K、3 分割） | — |
 | `ttllm/` | FastAPI ブリッジ (STT + llama.cpp)、共用 venv は `ttllm/.venv` | 8001 |
 | `ttllm/stt/` | STT バックエンド: `nemo.py` (既定) / `whisperx.py` (フォールバック) / `streaming.py` | — |
 | `three-vrm/` | aiohttp サーバ + VRM ビューア (HTML/three-vrm) | 8000 |
@@ -45,7 +44,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | `Speech/` | NeMo Speech の ROCm ブランチ (`~/Speech` へのシンボリックリンク、`rocm-inference`) | — |
 | `whisperX-rocm/` | WhisperX の ROCm フォーク (`~/whisperx/whisperX-rocm` へのシンボリックリンク) | — |
 
-> :pencil: 既定 LLM は全環境で **Qwen3.6-35B-A3B (MoE)** です。
+> :pencil: 既定 LLM は全環境で **Qwen4-35B-A3B (MoE)** です。
 > Ryzen AI Max+ 395 では `LLAMA_BACKEND=nemotron ./start_all.sh` で
 > Nemotron 3.5 Bolt 74B-A9B に切り替えられます。モデルは
 > `~/nemotron-3-5-bolt-74b-a9b-24gb/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf`
@@ -117,7 +116,7 @@ http://localhost:8000/zundamon.html?stt=stream
 
 ## 1. リポジトリと依存物の取得
 
-本体リポジトリには `whisperX-rocm` / `Speech` / `llama.cpp` / `qwen3.6` をシンボリックリンクで参照する構造になっているので、まず本体と依存物を **ホームディレクトリ直下** に並べて配置します。
+本体リポジトリには `whisperX-rocm` / `Speech` / `llama.cpp` をシンボリックリンクで参照する構造になっているので、まず本体と依存物を **ホームディレクトリ直下** に並べて配置します。
 
 ```bash
 cd ~
@@ -223,8 +222,7 @@ uv pip install --reinstall --no-deps pybind11 ~/whisperx/ctranslate2-rocm/python
 
 ## 4. llama.cpp を ROCm 対応でビルド
 
-Qwen3.6-35B-A3B は **MoE + Mamba ハイブリッド** なので、対応済みの新しめの llama.cpp が必要です。
-master 最新を pull してビルドしてください。
+Qwen4-35B-A3B の GGUF を読み込むには、`qwen4exp` に対応した llama.cpp が必要です。
 
 ```bash
 cd ~/llama.cpp
@@ -252,47 +250,30 @@ make -j$(nproc)
 
 ---
 
-## 5. Qwen3.6-35B-A3B (MoE) モデルをダウンロード
+## 5. Qwen4-35B-A3B モデルを配置
 
-`hf` (huggingface CLI、旧 `huggingface-cli`) でモデルを取得します。Unsloth Dynamic の
-Q4_K_XL 量子化を使います:
-
-```bash
-mkdir -p ~/qwen3.6
-hf download unsloth/Qwen3.6-35B-A3B-GGUF \
-  Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf mmproj-F16.gguf \
-  --local-dir ~/qwen3.6
-```
-
-メインモデルは約 21GB、視覚エンコーダ (`mmproj-F16.gguf`、約 858MB) はマルチモーダルを
-使う場合のみ必要です。確認:
+3 つの GGUF ファイルを同じ `~/qwen4` ディレクトリに配置します。
+`start_all.sh` は最初のファイルを llama-server に渡します。
 
 ```bash
-ls -lh ~/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf
-# 約 20.8 GiB
+ls -lh ~/qwen4/Qwen4-35B-A3B-Q4_K-0000{1,2,3}-of-00003.gguf
 ```
-
-> アクティブパラメータは 1 トークンあたり約 3B 相当なので、総 34.66B の割に高速です
-> (Ryzen AI Max+ 395 で tg128 ≈ 50 t/s)。詳細なベンチは `qwen3.6/READMEJ.md` を参照。
 
 ---
 
 ## 6. AIassistant 内のシンボリックリンクを張る
 
-`~/AIassistant` 配下から `llama.cpp` / `whisperX-rocm` / `Speech` / `qwen3.6` を相対パスで
-参照できるようにします。**AIassistant 内のファイルは絶対パスではなく必ずこのシンボリック
-リンク経由で参照します。**
+`~/AIassistant` 配下から `llama.cpp` / `whisperX-rocm` / `Speech` を相対パスで
+参照できるようにします。
 
 ```bash
 cd ~/AIassistant
 ln -sf ../llama.cpp llama.cpp
 ln -sf ../whisperx/whisperX-rocm whisperX-rocm
 ln -sf ../Speech Speech
-ln -sf ../qwen3.6 qwen3.6
 
 ls -la
 # llama.cpp -> ../llama.cpp
-# qwen3.6 -> ../qwen3.6
 # Speech -> ../Speech
 # whisperX-rocm -> ../whisperx/whisperX-rocm
 ```
@@ -388,7 +369,7 @@ cd ~/AIassistant
 VOICEVOX・LLM・ttllm・three-vrm を並行起動し、HTTP health check と STT ウォームアップの完了を待ってからブラウザを開きます:
 
 1. VOICEVOX (Docker, port 50021)
-2. llama-server (Qwen3.6-35B-A3B MoE, port 9931)
+2. llama-server (Qwen4-35B-A3B MoE, port 9931)
 3. ttllm ブリッジ (port 8001)
 4. STT warmup (`POST /warmup` を叩いて初回のモデルロードを済ませる)
 5. three-vrm サーバ (port 8000)
@@ -428,7 +409,7 @@ tmux attach -t aiassistant   # ログを見る
 | window | コマンド |
 |---|---|
 | 0 voicevox | `docker logs -f voicevox_engine` |
-| 1 llama | `llama-server -m Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
+| 1 llama | `llama-server -m Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
 | 2 ttllm | `ttllm/run.sh` (uvicorn) |
 | 3 three-vrm | `python3 three-vrm/server.py` |
 | 4 vtt | `vtt/run.sh --device USB` (CLI PTT, 任意) |

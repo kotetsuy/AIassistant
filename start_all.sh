@@ -3,7 +3,7 @@
 #
 # 起動処理 (各サービスのロードは並行):
 #   1. VOICEVOX (docker)           :50021
-#   2. llama-server (既定: Qwen3.6 MoE) :9931
+#   2. llama-server (既定: Qwen4 MoE) :9931
 #   3. ttllm (STT[NeMo/whisperX] ↔ llama) :8001  → /warmup 叩く
 #   4. three-vrm (VRM ビューア)    :8000
 #   5. Chrome で zundamon.html を開く
@@ -24,11 +24,11 @@ export PULSE_SERVER="${PULSE_SERVER:-unix:${XDG_RUNTIME_DIR}/pulse/native}"
 SESSION="aiassistant"
 
 LLAMA_BIN="${LLAMA_BIN:-/home/$USER/llama.cpp/build/bin/llama-server}"
-QWEN_MODEL="/home/$USER/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"
+QWEN_MODEL="${HOME}/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf"
 # 既定は Qwen。LLAMA_BACKEND=nemotron で 395 環境だけ切り替え可能。
 LLAMA_BACKEND="${LLAMA_BACKEND:-qwen}"
 LLAMA_MODEL="$QWEN_MODEL"
-LLAMA_MODEL_NAME="Qwen3.6-35B-A3B"
+LLAMA_MODEL_NAME="Qwen4-35B-A3B"
 LLAMA_MODEL_ARGS=()
 case "$LLAMA_BACKEND" in
 qwen) ;;
@@ -115,6 +115,12 @@ command -v google-chrome >/dev/null || warn "google-chrome が見つかりませ
 
 [[ -x "$LLAMA_BIN"           ]] || die "llama-server が見つかりません: $LLAMA_BIN"
 [[ -f "$LLAMA_MODEL"         ]] || die "${LLAMA_MODEL_NAME} モデルが見つかりません: $LLAMA_MODEL"
+if [[ "$LLAMA_BACKEND" == qwen ]]; then
+    for shard in 00002 00003; do
+        shard_path="${QWEN_MODEL%-00001-of-00003.gguf}-${shard}-of-00003.gguf"
+        [[ -f "$shard_path" ]] || die "${LLAMA_MODEL_NAME} の分割ファイルが見つかりません: $shard_path"
+    done
+fi
 [[ -x "$TTLLM_DIR/run.sh"    ]] || die "ttllm/run.sh がありません"
 [[ -d "$THREE_VRM_DIR"       ]] || die "three-vrm ディレクトリがありません"
 [[ -x "$TTLLM_VENV/bin/python" ]] || die "共用 venv がありません: $TTLLM_VENV (ttllm/install.sh を実行してください)"
