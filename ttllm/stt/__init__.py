@@ -1,8 +1,9 @@
 """STT backend selection and fallback.
 
-STT_BACKEND=nemo|parakeet|haas|whisperx|auto  (default: parakeet)
+STT_BACKEND=kanaria|nemo|parakeet|haas|whisperx|auto  (default: kanaria)
     auto   -- use NeMo; on load or inference failure, fall back to STT_FALLBACK
               and stay there for the rest of the process.
+    kanaria -- Japanese offline transducer with a FP32 GPU encoder.
     nemo   -- NeMo only. A failure is a failure.
     parakeet -- Japanese dialogue model only. A failure is a failure.
     whisperx -- whisperX only.
@@ -26,11 +27,11 @@ from .base import STTBackend
 
 logger = logging.getLogger("uvicorn.error")
 
-REQUESTED = os.getenv("STT_BACKEND", "parakeet").lower()
+REQUESTED = os.getenv("STT_BACKEND", "kanaria").lower()
 FALLBACK = os.getenv("STT_FALLBACK", "whisperx").lower()
 EAGER_FALLBACK = os.getenv("STT_EAGER_FALLBACK", "1") not in ("0", "false", "no")
 
-_VALID = ("nemo", "parakeet", "haas", "whisperx", "auto")
+_VALID = ("kanaria", "nemo", "parakeet", "haas", "whisperx", "auto")
 
 
 class STTRouter:
@@ -100,6 +101,10 @@ class STTRouter:
 
 
 def _make(name: str) -> STTBackend:
+    if name == "kanaria":
+        from .kanaria import KanariaBackend
+
+        return KanariaBackend()
     if name == "haas":
         from .haas import HaasBackend
 

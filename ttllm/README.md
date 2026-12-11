@@ -4,7 +4,7 @@ A minimal FastAPI bridge that wires speech recognition to llama.cpp
 (`llama-server`). POST audio in, get a transcript and an LLM reply back in one
 call. Meant to be called directly from the `three-vrm` frontend.
 
-STT defaults to the **Japanese Parakeet dialogue** model. Select `auto` for NeMo with WhisperX runtime fallback; see [STT backends](#stt-backends) below.
+STT defaults to **Kanaria v1.0** with a FP32 GPU encoder via system MIGraphX 2.19. Select `auto` for NeMo with WhisperX runtime fallback; see [STT backends](#stt-backends) below.
 
 ## Layout
 
@@ -14,7 +14,8 @@ ttllm/
 ├── stt/         # STT backends
 │   ├── base.py       # STTBackend ABC
 │   ├── audio.py      # ffmpeg decode → 16kHz mono + tail padding
-│   ├── parakeet.py   # Japanese dialogue Parakeet (default)
+│   ├── kanaria.py    # Kanaria v1.0 (default)
+│   ├── parakeet.py   # Japanese dialogue Parakeet
 │   ├── haas.py       # Haas Japanese ASR (optional)
 │   ├── nemo.py       # NeMoBackend
 │   ├── whisperx.py   # WhisperXBackend (fallback)
@@ -141,7 +142,8 @@ curl -X POST http://localhost:8001/warmup
 | `BRIDGE_HOST`          | `0.0.0.0`               | |
 | `BRIDGE_PORT`          | `8001`                  | |
 | `TTLLM_VENV`           | `~/AIassistant/ttllm/.venv` | Path of the shared venv (holds both STT backends) |
-| `STT_BACKEND`          | `parakeet`              | `parakeet` / `haas` / `nemo` / `whisperx` / `auto` |
+| `KANARIA_DEVICE` | `gpu` | Set `cpu` to force the INT8 CPU encoder |
+| `STT_BACKEND`          | `kanaria`               | `kanaria` / `parakeet` / `haas` / `nemo` / `whisperx` / `auto` |
 | `PARAKEET_MODEL`       | `bench/models/parakeet-ja-dialogue/parakeet-tdt_ctc-0.6b-ja-dialogue.nemo` | Model path, resolved relative to the repository by default |
 | `PARAKEET_DEVICE`      | `cuda`                  | ROCm reports itself as `cuda` |
 | `STT_FALLBACK`         | `whisperx`              | Fallback for `auto`; `none` disables it |

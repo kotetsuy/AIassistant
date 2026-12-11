@@ -16,7 +16,7 @@ Browser (three-vrm)
     three-vrm server (port 8000)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
-         ├─ STT: Japanese Parakeet dialogue (default), NeMo or WhisperX-ROCm
+         ├─ STT: Kanaria v1.0 (default), Japanese Parakeet dialogue, NeMo or WhisperX-ROCm
          └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
@@ -65,11 +65,12 @@ Browser (three-vrm)
 
 ## STT backends
 
-Speech recognition defaults to the **Japanese Parakeet dialogue** model, using batch inference without automatic fallback. NeMo and WhisperX remain available; `auto` selects NeMo and falls back to WhisperX on failure, reporting the switch in logs and `/health`.
+Speech recognition defaults to **Kanaria v1.0** with a FP32 GPU encoder via MIGraphX. Utterances longer than the six-second GPU input window and requests after a GPU failure use the INT8 CPU encoder. NeMo and WhisperX remain available; `auto` selects NeMo and falls back to WhisperX on failure, reporting the switch in logs and `/health`.
 
 | `STT_BACKEND` | Behaviour |
 |---|---|
-| `parakeet` (default) | Japanese Parakeet dialogue, batch inference |
+| `kanaria` (default) | Kanaria v1.0, FP32 GPU encoder with CPU fallback |
+| `parakeet` | Japanese Parakeet dialogue, batch inference |
 | `haas` | Japanese Haas, batch inference |
 | `auto` | NeMo, falling back to WhisperX on failure |
 | `nemo` | NeMo only; a failure is a failure |

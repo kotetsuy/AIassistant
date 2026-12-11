@@ -53,7 +53,7 @@ VIRTUAL_ENV="$VENV" uv pip install \
     "python-multipart>=0.0.9" \
     "httpx>=0.27" \
     "pydantic>=2" \
-    "aiohttp>=3.9"
+    "aiohttp>=3.9" "onnxruntime" "onnx" "kaldi-native-fbank"
 
 # The resolver above picks up the PyPI ctranslate2, which is a CUDA build.
 # Overwrite it with the locally built ROCm one.
@@ -71,7 +71,13 @@ echo "Caching the NeMo ASR model..."
 "$VENV/bin/hf" download nvidia/nemotron-3.5-asr-streaming-0.6b \
     nemotron-3.5-asr-streaming-0.6b.nemo >/dev/null
 
-echo "Downloading the default Japanese dialogue Parakeet model..."
+echo "Downloading Kanaria v1.0..."
+"$VENV/bin/hf" download Parakeet-Inc/kanaria --revision v1.0 \
+    onnx/v1_0/encoder.onnx onnx/v1_0/encoder.q8.onnx onnx/v1_0/decoder.onnx \
+    onnx/v1_0/joiner.onnx onnx/v1_0/tokens.txt \
+    --local-dir "$AIASSISTANT/bench/models/kanaria" >/dev/null
+
+echo "Downloading the Japanese dialogue Parakeet model..."
 "$VENV/bin/hf" download dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue \
     parakeet-tdt_ctc-0.6b-ja-dialogue.nemo \
     --local-dir "$(dirname "$(dirname "$(readlink -f "$0")")")/bench/models/parakeet-ja-dialogue" >/dev/null

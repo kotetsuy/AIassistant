@@ -1,6 +1,6 @@
 # ttllm — 音声認識と llama.cpp のブリッジ
 
-音声認識と llama.cpp（`llama-server`）を繋ぐ FastAPI ブリッジです。音声の文字起こしと LLM 応答をまとめて返します。既定の音声認識は日本語 Parakeet 会話版です。
+音声認識と llama.cpp（`llama-server`）を繋ぐ FastAPI ブリッジです。音声の文字起こしと LLM 応答をまとめて返します。既定の音声認識は Kanaria v1.0（FP32 GPU エンコーダー、一括認識）です。
 
 ## 構成
 
@@ -29,7 +29,7 @@ cd ~/AIassistant/ttllm
 ./install.sh
 ```
 
-NeMo / WhisperX とブリッジの依存を共用 venv にインストールし、既定の Parakeet 会話版モデルもダウンロードします。
+NeMo / WhisperX とブリッジの依存を共用 venv にインストールし、Kanaria v1.0 と Parakeet 会話版のモデルもダウンロードします。
 
 ## 起動
 
@@ -112,7 +112,8 @@ curl -X POST http://localhost:8001/warmup
 
 | 変数                    | 既定値      | 説明 |
 | ----------------------- | ----------- | ---- |
-| `STT_BACKEND`           | `parakeet`  | `nemo` / `parakeet` / `haas` / `whisperx` / `auto`。`auto` は NeMo を使い、失敗したら `STT_FALLBACK` へ切り替えて以後そのまま |
+| `KANARIA_DEVICE` | `gpu` | `gpu` はシステムの MIGraphX 2.19 で FP32 エンコーダーを実行。明示的に CPU を使う場合は `cpu` |
+| `STT_BACKEND`           | `kanaria`   | `kanaria` / `nemo` / `parakeet` / `haas` / `whisperx` / `auto`。`auto` は NeMo を使い、失敗したら `STT_FALLBACK` へ切り替えて以後そのまま |
 | `STT_FALLBACK`          | `whisperx`  | `auto` 時のフォールバック先。`none` で無効化 |
 | `STT_EAGER_FALLBACK`    | `1`         | warmup でフォールバック先も先読みする。`0` にすると初回フォールバック時にロード待ちが発生する |
 
@@ -146,6 +147,12 @@ curl -s localhost:8001/health | jq .stt
 | `PARAKEET_MODEL` | `bench/models/parakeet-ja-dialogue/parakeet-tdt_ctc-0.6b-ja-dialogue.nemo` | モデルファイルの絶対パス。既定値はリポジトリを基準に解決 |
 | `PARAKEET_DEVICE` | `cuda` | ROCm GPU を使用。CPU の場合は `cpu` |
 
+### Kanaria の GPU 実行
+
+`run.sh` はシステムの MIGraphX を `/opt/rocm/extras-10/lib` から読み込みます。配置が異なる場合は `KANARIA_MIGRAPHX_LIB` を指定できます。初回のウォームアップでエンコーダーをコンパイルし、モデルディレクトリにキャッシュします。この機種での初回コンパイルは約3分です。
+
+GPUは600特徴量フレーム（約6秒）までのエンコーダーを担当します。デコーダーとジョイナーはCPUで動きます。上限を超える発話はCPUのINT8エンコーダーで処理します。GPUの初期化や推論が失敗した場合もCPUへ切り替わり、`/health` の `stt.gpu_error` に理由が表示されます。
+
 ### Haas 日本語音声認識
 
 `STT_BACKEND=haas ./ttllm/run.sh` で選択します。一括認識のみ対応し、明示選択時は自動フォールバックしません。既定では `bench/models/haas-ja/Haas-ja-v1.0.nemo`、`bench/haas-rocm/src` の公式推論コード、`bench/haas-deps` の flash-linear-attention 0.5.2 と fla-core 0.5.2 を使用します。それぞれ `HAAS_MODEL`、`HAAS_SOURCE`、`HAAS_DEPS` で変更できます。`HAAS_DEVICE` の既定値は `cuda`（ROCm）です。
@@ -165,7 +172,7 @@ ttllm/.venv/bin/hf download third-intelligence/Haas-ja-v1.0 Haas-ja-v1.0.nemo \
 STT_BACKEND=haas ./ttllm/run.sh
 ```
 
-重みのライセンスは [Haas のモデルカード](https://huggingface.co/third-intelligence/Haas-ja-v1.0)を参照してください。既定の Parakeet 会話版は [CC BY 4.0](https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue) です。
+重みのライセンスは [Haas のモデルカード](https://huggingface.co/third-intelligence/Haas-ja-v1.0)を参照してください。Parakeet 会話版は [CC BY 4.0](https://huggingface.co/dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue) です。
 
 ### whisperX (フォールバック)
 

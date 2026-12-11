@@ -15,7 +15,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
     three-vrm サーバ (port 8000)
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
-         ├─ STT: 日本語 Parakeet 会話版 (既定) / NeMo / WhisperX-ROCm
+         ├─ STT: Kanaria v1.0 (既定) / 日本語 Parakeet 会話版 / NeMo / WhisperX-ROCm
          └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
@@ -35,7 +35,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | `~/llama.cpp/build/bin/llama-server` | Qwen4 推論 (MoE, アクティブ約 3B) | 9931 |
 | `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM モデル（Q4_K、3 分割） | — |
 | `ttllm/` | FastAPI ブリッジ (STT + llama.cpp)、共用 venv は `ttllm/.venv` | 8001 |
-| `ttllm/stt/` | STT バックエンド: `nemo.py` (既定) / `whisperx.py` (フォールバック) / `streaming.py` | — |
+| `ttllm/stt/` | STT バックエンド: `kanaria.py` (既定) / `nemo.py` / `whisperx.py` (フォールバック) / `streaming.py` | — |
 | `three-vrm/` | aiohttp サーバ + VRM ビューア (HTML/three-vrm) | 8000 |
 | `vtt/` | CLI PTT マイク (任意) | — |
 | `bench/` | STT の速度・精度ベンチマーク (`docs/STT移植_PHASE3.md` 参照) | — |
@@ -74,11 +74,12 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 
 ## STT バックエンド
 
-音声認識は既定で **日本語 Parakeet 会話版**を使います。一括認識のみ対応し、自動フォールバックはありません。従来の NeMo と WhisperX も選択できます。`auto` 指定時は NeMo の失敗時に WhisperX へ切り替え、WARNING ログと `/health` に記録します。
+音声認識は既定で **Kanaria v1.0** を使い、エンコーダーを MIGraphX で FP32 GPU 実行します。6秒相当を超える発話やGPU経路のエラー時はCPUのINT8版で一括認識します。従来の NeMo と WhisperX も選択できます。`auto` 指定時は NeMo の失敗時に WhisperX へ切り替え、WARNING ログと `/health` に記録します。
 
 | `STT_BACKEND` | 挙動 |
 |---|---|
-| `parakeet`(既定) | 日本語 Parakeet 会話版。一括認識 |
+| `kanaria` (既定) | Kanaria v1.0。FP32 GPU エンコーダー、CPU フォールバック |
+| `parakeet` | 日本語 Parakeet 会話版。一括認識 |
 | `haas` | Haas 日本語モデル。一括認識 |
 | `auto` | NeMo を使い、失敗したら WhisperX へフォールバック |
 | `nemo` | NeMo のみ。失敗は失敗として扱う |

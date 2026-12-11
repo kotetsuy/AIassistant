@@ -19,8 +19,19 @@ export HIP_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES:-0}"
 export LD_LIBRARY_PATH="/usr/local/lib:${ROCM_PATH}/lib:${ROCM_PATH}/lib/llvm/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 
 # STT バックエンド。auto は NeMo を使い、失敗したら whisperX に落ちる。
-export STT_BACKEND="${STT_BACKEND:-parakeet}"
+export STT_BACKEND="${STT_BACKEND:-kanaria}"
 export STT_FALLBACK="${STT_FALLBACK:-whisperx}"
+
+if [[ "${STT_BACKEND,,}" == kanaria && "${KANARIA_DEVICE:-gpu}" != cpu ]]; then
+    # MIGraphX uses system ROCm. Keep its loader paths separate from the
+    # bundled ROCm libraries used by the NeMo and WhisperX backends.
+    MIGRAPHX_LIB="${KANARIA_MIGRAPHX_LIB:-${ROCM_PATH}/extras-10/lib}"
+    export PYTHONPATH="$MIGRAPHX_LIB${PYTHONPATH:+:$PYTHONPATH}"
+    export LD_LIBRARY_PATH="$MIGRAPHX_LIB:$LD_LIBRARY_PATH"
+    export MIGRAPHX_DISABLE_MLIR="${MIGRAPHX_DISABLE_MLIR:-1}"
+    export MIGRAPHX_GPU_COMPILE_PARALLEL="${MIGRAPHX_GPU_COMPILE_PARALLEL:-8}"
+    export GPU_MAX_HW_QUEUES="${GPU_MAX_HW_QUEUES:-1}"
+fi
 
 # NeMo の HIP グラフ実行後に GPU 使用率が 100% のままになる現象を回避する。
 # HIP 初期化前に設定する必要がある。auto は最初に NeMo をロードする。

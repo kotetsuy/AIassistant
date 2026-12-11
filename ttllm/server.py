@@ -10,7 +10,10 @@ from typing import List, Optional
 # (rocm-sdk-libraries-gfx1151) loads first. Otherwise ctranslate2 preloads the
 # system ROCm libs and torch's bundled libhipblaslt fails to resolve rocRoller
 # symbols (OSError: undefined symbol _ZN9rocRoller...).
-import torch  # noqa: F401
+from stt import REQUESTED, STTRouter
+
+if REQUESTED != "kanaria":
+    import torch  # noqa: F401
 
 import httpx
 import numpy as np
@@ -19,8 +22,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-
-from stt import STTRouter
 
 # uvicorn 配下なので uvicorn.error ロガーに乗せれば tmux の ttllm ウィンドウに出る。
 logger = logging.getLogger("uvicorn.error")
