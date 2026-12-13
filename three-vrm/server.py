@@ -673,11 +673,18 @@ async def _llm_to_speech(session, transcript: str, speaker_id: int, turn_id: str
 
 
 async def vrm_handler(request: web.Request) -> web.Response:
-    filename = os.path.basename(request.match_info["filename"])
-    filepath = os.path.join(VRM_DIR, filename)
-    if not os.path.isfile(filepath):
+    filename = request.match_info["filename"]
+    if not filename.lower().endswith(".vrm"):
         raise web.HTTPNotFound()
-    return web.FileResponse(filepath)
+    # Only serve paths obtained from the model directory, never from the URL.
+    try:
+        with os.scandir(VRM_DIR) as entries:
+            for entry in entries:
+                if entry.name == filename and entry.is_file(follow_symlinks=False):
+                    return web.FileResponse(entry.path)
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    raise web.HTTPNotFound()
 
 
 _IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif")

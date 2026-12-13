@@ -127,12 +127,13 @@ async def _call_llama(messages: List[dict], temperature: float, max_tokens: int)
             r.raise_for_status()
             data = r.json()
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"llama-server error: {e}") from e
+        logger.exception("llama-server request failed")
+        raise HTTPException(502, "llama-server request failed") from e
 
     try:
         return data["choices"][0]["message"]["content"].strip()
     except (KeyError, IndexError) as e:
-        raise HTTPException(502, f"unexpected llama-server response: {data}") from e
+        raise HTTPException(502, "unexpected llama-server response") from e
 
 
 @app.get("/health")
@@ -409,8 +410,9 @@ async def _llm_sse(messages: List[dict], temperature: float, max_tokens: int):
                         n_chunks += 1
                         reply_parts.append(text)
                         yield _sse({"type": "token", "text": text})
-    except httpx.HTTPError as e:
-        yield _sse({"type": "error", "error": f"llama-server: {e}"})
+    except httpx.HTTPError:
+        logger.exception("llama-server stream failed")
+        yield _sse({"type": "error", "error": "llama-server stream failed"})
 
     gen_ms = (time.perf_counter() - llm_t0) * 1000
     if ttft_ms is not None and n_chunks > 1 and gen_ms > ttft_ms:
