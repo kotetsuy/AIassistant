@@ -38,7 +38,7 @@ individual README (`whisperX-rocm` / `ttllm` / `voicevox` / `three-vrm`).
 ┌────────┐ ┌──────────────┐ │
 │WhisperX│ │ llama-server │ │
 │  ROCm  │ │  (llama.cpp) │ │
-│        │ │ Qwen3.6-35B  │ │
+│        │ │ Qwen4-35B  │ │
 └────────┘ └──────────────┘ │
                                 │
            ┌────────────────┘
@@ -71,7 +71,6 @@ individual README (`whisperX-rocm` / `ttllm` / `voicevox` / `three-vrm`).
 ├── whisperX-rocm/       # STT (WhisperX + CTranslate2-ROCm)
 ├── ctranslate2-rocm/    # CTranslate2 with ROCm/HIP (built from source)
 ├── llama.cpp/           # LLM inference engine (llama-server)
-├── qwen3.6/             # GGUF model files
 ├── ttllm/               # WhisperX ↔ llama.cpp bridge (FastAPI)
 ├── voicevox/            # VOICEVOX Docker launch + test scripts
 ├── three-vrm/           # VRM viewer + VOICEVOX relay (aiohttp)
@@ -170,7 +169,7 @@ curl -s http://localhost:50021/version
 ```bash
 cd ~/AIzunda/llama.cpp/build/bin
 ./llama-server \
-    -m ~/AIzunda/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf \
+    -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
     --host 127.0.0.1 --port 9931 \
     -ngl 99 -c 8192
 ```

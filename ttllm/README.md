@@ -38,7 +38,7 @@ and the three-vrm server. torch is pinned to 2.8.x because WhisperX needs
 - The `whisperX-rocm` symlink, and ctranslate2-rocm built and installed to
   `/usr/local`
 - `~/llama.cpp/build/bin/llama-server` already built
-- Qwen3.6 model at `~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`
+- Qwen4 model at `~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf`
 
 ## Setup
 
@@ -57,7 +57,7 @@ to the WhisperX venv.
 ```bash
 cd ~/llama.cpp/build/bin
 ./llama-server \
-    -m ~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf \
+    -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
     --host 127.0.0.1 --port 9931 \
     -ngl 99 -c 8192
 ```

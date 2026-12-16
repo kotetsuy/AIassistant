@@ -20,7 +20,7 @@ WhisperX 単体の venv とは別です。ROCm 10 の確認は [移行手順](..
 - システム ROCm 10.0 と gfx1151 GPU。共用 venv は torch 2.8.0+rocm7.12.0 / torchaudio 2.8.0a0+rocm7.12.0 を使用
 - `Speech`（rocm-inference ブランチ）と `whisperX-rocm` のリンク、ビルド済み CTranslate2-ROCm
 - `~/llama.cpp/build/bin/llama-server` がビルド済みであること（MTP 対応のため master 最新を推奨）
-- Qwen3.6 モデル: `~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf`
+- Qwen4 モデル: `~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf`
 
 ## セットアップ
 
@@ -38,7 +38,7 @@ NeMo / WhisperX とブリッジの依存を共用 venv にインストールし�
 ```bash
 cd ~/llama.cpp/build/bin
 ./llama-server \
-    -m ~/AIassistant/qwen3.6/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf \
+    -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
     --host 127.0.0.1 --port 9931 \
     -ngl 99 -c 8192 -fit off
 ```

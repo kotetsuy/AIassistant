@@ -40,7 +40,7 @@ HTTP サービスとして独立しており、必要な部分だけ差し替え
 ┌────────┐ ┌──────────────┐ │
 │WhisperX│ │ llama-server │ │
 │  ROCm  │ │  (llama.cpp) │ │
-│        │ │ Qwen3.6-35B  │ │
+│        │ │ Qwen4-35B  │ │
 └────────┘ └──────────────┘ │
                                 │
            ┌────────────────┘
@@ -72,7 +72,6 @@ HTTP サービスとして独立しており、必要な部分だけ差し替え
 ~/AIassistant/
 ├── whisperX-rocm        # → ~/AIzunda/whisperX-rocm へのシンボリックリンク（STT）
 ├── llama.cpp            # → ~/llama.cpp へのシンボリックリンク（LLM 推論エンジン）
-├── qwen3.6              # → ~/qwen3.6 へのシンボリックリンク（GGUF モデル格納）
 ├── ttllm/               # WhisperX ↔ llama.cpp ブリッジ（FastAPI）
 ├── voicevox/            # VOICEVOX Docker 起動定義・テストスクリプト
 ├── three-vrm/           # VRM ビューア兼 VOICEVOX 中継（aiohttp）
@@ -169,10 +168,9 @@ curl -s http://localhost:50021/version
 ```bash
 cd ~/llama.cpp/build/bin
 ./llama-server \
-    -m ~/AIassistant/qwen3.6/Qwen3.6-27B-MTP-Q8_0.gguf \
+    -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
     --host 127.0.0.1 --port 9931 \
-    -ngl 99 -c 8192 \
-    --spec-type draft-mtp
+    -ngl 99 -c 8192
 ```
 
 ### ③ ttllm ブリッジ（WhisperX + LLM）
