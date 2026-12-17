@@ -43,10 +43,13 @@ esac
 # 文境界 [。！？\n] が早く出るほど three-vrm が早く VOICEVOX へ渡せる。
 # export SYSTEM_PROMPT="${SYSTEM_PROMPT:-あなたはオリジナルキャラです。名前はコテコ。一人称は「コテコ」、元気いっぱいの明るい女の子として、「〜だよ！」「〜だね！」のような弾んだ口調で、親しみやすく簡潔に話してください。返答は必ず短い一文から始めること。最初の一文は15文字以内の相づち・結論・呼びかけにして、すぐ「。」で言い切る。詳しい説明はそのあとの文に分けて続ける。}"
 
-# NeMo と whisperX を同居させた共用 venv (docs/STT移植_PHASE0.md)。
-VENV="${TTLLM_VENV:-/home/$USER/AIassistant/ttllm/.venv}"
+cd "$(dirname "$(readlink -f "$0")")"
+VENV="$PWD/.venv"
+if [[ "${STT_BACKEND,,}" == kanaria ]]; then
+    VENV="$PWD/.venv-kanaria"
+fi
+VENV="${TTLLM_VENV:-$VENV}"
 HOST="${BRIDGE_HOST:-0.0.0.0}"
 PORT="${BRIDGE_PORT:-8001}"
 
-cd "$(dirname "$(readlink -f "$0")")"
 exec "$VENV/bin/python" -m uvicorn server:app --host "$HOST" --port "$PORT" "$@"

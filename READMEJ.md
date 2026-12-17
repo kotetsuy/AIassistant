@@ -37,7 +37,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | `~/llama.cpp/build/bin/llama-server` | Qwen4 推論 (MoE, アクティブ約 3B) | 9931 |
 | `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM モデル（Q4_K、3 分割） | — |
 | `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf` | DFlash2 ドラフトモデル | — |
-| `ttllm/` | FastAPI ブリッジ (STT + llama.cpp)、共用 venv は `ttllm/.venv` | 8001 |
+| `ttllm/` | FastAPI ブリッジ (STT + llama.cpp)、Kanaria 用 `ttllm/.venv-kanaria` | 8001 |
 | `ttllm/stt/` | STT バックエンド: `kanaria.py` (既定) / `nemo.py` / `whisperx.py` (フォールバック) / `streaming.py` | — |
 | `three-vrm/` | aiohttp サーバ + VRM ビューア (HTML/three-vrm) | 8000 |
 | `vtt/` | CLI PTT マイク (任意) | — |
@@ -293,7 +293,16 @@ git -C ~/Speech branch --show-current   # rocm-inference
 
 ---
 
-## 7. 共用 venv を構築
+## 7. Kanaria 専用環境の構築
+
+AIassistant と EarthTourGuide は、音声認識と three-vrm に `~/AIassistant/ttllm/.venv-kanaria` を使用します。PyTorch は不要です。モデルは `~/AIassistant/bench/models/kanaria/` で共有します。
+
+```bash
+cd ~/AIassistant/ttllm
+./install-kanaria.sh
+```
+
+### 任意の追加環境（NeMo・WhisperX 用）
 
 ```bash
 cd ~/AIassistant/ttllm
@@ -312,17 +321,6 @@ cd ~/AIassistant/ttllm
 
 場所を変えたい場合は `TTLLM_VENV` で上書きできます。`~/whisperx/whisperX-rocm/.venv` の
 単体 venv はそのまま残ります(これは別に作られる追加の venv です)。
-
-> :pencil: **three-vrm も同じ venv の python で起動します。** system python (Ubuntu 26.04 は
-> 3.14) には `aiohttp` が無いため、`start_all.sh` は `$TTLLM_VENV/bin/python server.py`
-> で three-vrm を起動します。`install.sh` が `aiohttp` も入れますが、別の方法で venv を
-> 作った場合は:
->
-> ```bash
-> VIRTUAL_ENV=~/AIassistant/ttllm/.venv uv pip install aiohttp
-> ```
->
-> 手で起動する場合も `python3 server.py` ではなく venv の python を使ってください。
 
 ---
 

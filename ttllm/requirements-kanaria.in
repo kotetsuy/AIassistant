@@ -1,0 +1,11 @@
+aiohttp
+fastapi
+httpx
+kaldi-native-fbank
+numpy
+onnx
+onnxruntime
+pydantic
+python-multipart
+uvicorn
+websockets

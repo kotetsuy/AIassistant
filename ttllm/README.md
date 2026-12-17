@@ -21,6 +21,7 @@ ttllm/
 │   ├── whisperx.py   # WhisperXBackend (fallback)
 │   ├── streaming.py  # cache-aware streaming session
 │   └── __init__.py   # STTRouter (selection + fallback)
+├── install-kanaria.sh  # Kanaria
 ├── install.sh   # builds the shared venv with BOTH backends
 ├── run.sh       # sets ROCm env vars and launches uvicorn
 └── README.md    # this file
@@ -33,9 +34,9 @@ and the three-vrm server. torch is pinned to 2.8.x because WhisperX needs
 ## Prerequisites
 
 - ROCm 10.0 at `/opt/rocm`, gfx1151 GPU
-- The `Speech` symlink in `~/AIassistant` pointing at a NeMo Speech checkout on
+- For NeMo, the `Speech` symlink in `~/AIassistant` pointing at a NeMo Speech checkout on
   the **`rocm-inference`** branch
-- The `whisperX-rocm` symlink, and ctranslate2-rocm built and installed to
+- For WhisperX, the `whisperX-rocm` symlink, and ctranslate2-rocm built and installed to
   `/usr/local`
 - `~/llama.cpp/build/bin/llama-server` with `qwen4exp` and `--spec-type draft-dflash2` support
 - All three Qwen4 shards at `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf`
@@ -43,12 +44,14 @@ and the three-vrm server. torch is pinned to 2.8.x because WhisperX needs
 
 ## Setup
 
+AIassistant and EarthTourGuide use `~/AIassistant/ttllm/.venv-kanaria` for speech recognition and three-vrm. Both use the models in `~/AIassistant/bench/models/kanaria/`. Kanaria runs without PyTorch.
+
 ```bash
 cd ~/AIassistant/ttllm
-./install.sh
+./install-kanaria.sh
 ```
 
-The installer sets up the shared `ttllm/.venv` and downloads Kanaria v1.0 and the Japanese Parakeet dialogue model.
+For NeMo and WhisperX, use the original `./install.sh` and `.venv`.
 
 ## Launch
 
@@ -143,7 +146,7 @@ curl -X POST http://localhost:8001/warmup
 | `SYSTEM_PROMPT`        | Zundamon persona        | Default system prompt |
 | `BRIDGE_HOST`          | `0.0.0.0`               | |
 | `BRIDGE_PORT`          | `8001`                  | |
-| `TTLLM_VENV`           | `~/AIassistant/ttllm/.venv` | Path of the shared venv (holds both STT backends) |
+| `TTLLM_VENV` | `.venv-kanaria` / `.venv` | Kanaria / other backends |
 | `KANARIA_MODEL_DIR` | `bench/models/kanaria/onnx/v1_0` | Kanaria ONNX models and vocabulary |
 | `KANARIA_DEVICE` | `gpu` | Set `cpu` to force the INT8 CPU encoder |
 | `STT_BACKEND`          | `kanaria`               | `kanaria` / `parakeet` / `haas` / `nemo` / `whisperx` / `auto` |

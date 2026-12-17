@@ -8,6 +8,7 @@
 ttllm/
 ├── server.py    # FastAPI アプリ本体
 ├── stt/         # Kanaria などの音声認識バックエンド
+├── install-kanaria.sh  # Kanaria
 ├── install.sh   # 共用 venv の作成とモデルの取得
 ├── run.sh       # ROCm 環境変数を設定して uvicorn を起動
 └── READMEJ.md   # このファイル
@@ -19,19 +20,21 @@ WhisperX 単体の venv とは別です。ROCm 10 の確認は [移行手順](..
 ## 前提
 
 - システム ROCm 10.0 と gfx1151 GPU。共用 venv は torch 2.8.0+rocm7.12.0 / torchaudio 2.8.0a0+rocm7.12.0 を使用
-- `Speech`（rocm-inference ブランチ）と `whisperX-rocm` のリンク、ビルド済み CTranslate2-ROCm
+- NeMo・WhisperX 用のみ `Speech`（rocm-inference ブランチ）と `whisperX-rocm` のリンク、ビルド済み CTranslate2-ROCm
 - `qwen4exp` と `--spec-type draft-dflash2` に対応した `~/llama.cpp/build/bin/llama-server`
 - Qwen4 本体の全 3 ファイル `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf`
 - DFlash2 ドラフト `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf`
 
 ## セットアップ
 
+AIassistant と EarthTourGuide は、音声認識と three-vrm に `~/AIassistant/ttllm/.venv-kanaria` を使用します。PyTorch は不要です。モデルは `~/AIassistant/bench/models/kanaria/` で共有します。
+
 ```bash
 cd ~/AIassistant/ttllm
-./install.sh
+./install-kanaria.sh
 ```
 
-NeMo / WhisperX とブリッジの依存を共用 venv にインストールし、Kanaria v1.0 と Parakeet 会話版のモデルもダウンロードします。
+NeMo・WhisperX のみ、従来の `./install.sh` と `.venv` を使用します。
 
 ## 起動
 
@@ -194,7 +197,7 @@ STT_BACKEND=haas ./ttllm/run.sh
 | `SYSTEM_PROMPT`         | コテコ persona (アルヨ調)      | 既定システムプロンプト |
 | `BRIDGE_HOST`           | `0.0.0.0`                      | |
 | `BRIDGE_PORT`           | `8001`                         | |
-| `TTLLM_VENV`            | `~/AIassistant/ttllm/.venv`    | 共用 venv のパス（NeMo と whisperX の両方が入っている側） |
+| `TTLLM_VENV` | `.venv-kanaria` / `.venv` | Kanaria / その他のバックエンド |
 
 ## フロントからの呼び出し
 

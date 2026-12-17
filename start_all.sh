@@ -4,7 +4,7 @@
 # 起動処理 (各サービスのロードは並行):
 #   1. VOICEVOX (docker)           :50021
 #   2. llama-server (既定: Qwen4 MoE) :9931
-#   3. ttllm (STT[NeMo/whisperX] ↔ llama) :8001  → /warmup 叩く
+#   3. ttllm (STT[Kanaria] ↔ llama) :8001  → /warmup 叩く
 #   4. three-vrm (VRM ビューア)    :8000
 #   5. Chrome で zundamon.html を開く
 #   6. vtt を PTT モードで起動 (任意 / ブラウザの 🎤 ボタンがメイン動線)
@@ -63,8 +63,8 @@ THREE_VRM_DIR="/home/$USER/AIassistant/three-vrm"
 VTT_DIR="/home/$USER/AIassistant/vtt"
 
 # three-vrm は aiohttp を使うが system python (Ubuntu 26.04 は 3.14) には入っていない。
-# ttllm と同じ共用 venv (NeMo + whisperX 同居) の python で起動する。
-TTLLM_VENV="${TTLLM_VENV:-/home/$USER/AIassistant/ttllm/.venv}"
+# ttllm と同じ Kanaria 専用 venv の python で起動する。
+TTLLM_VENV="${TTLLM_VENV:-$TTLLM_DIR/.venv-kanaria}"
 
 BROWSER_URL="http://localhost:8000/zundamon.html"
 
@@ -128,7 +128,7 @@ if [[ "$LLAMA_BACKEND" == qwen ]]; then
 fi
 [[ -x "$TTLLM_DIR/run.sh"    ]] || die "ttllm/run.sh がありません"
 [[ -d "$THREE_VRM_DIR"       ]] || die "three-vrm ディレクトリがありません"
-[[ -x "$TTLLM_VENV/bin/python" ]] || die "共用 venv がありません: $TTLLM_VENV (ttllm/install.sh を実行してください)"
+[[ -x "$TTLLM_VENV/bin/python" ]] || die "Kanaria venv がありません: $TTLLM_VENV (ttllm/install-kanaria.sh を実行してください)"
 [[ -e "/home/$USER/AIassistant/Speech" ]] || die "Speech symlink がありません: ln -s ../Speech /home/$USER/AIassistant/Speech"
 [[ -x "$VTT_DIR/run.sh"      ]] || die "vtt/run.sh がありません"
 
@@ -173,7 +173,8 @@ new_window "llama" "$LLAMA_CMD"
 
 # ---- 3. ttllm -----------------------------------------------------------
 
-new_window "ttllm" "cd ${TTLLM_DIR} && ./run.sh"
+printf -v TTLLM_CMD 'cd %q && STT_BACKEND=kanaria TTLLM_VENV=%q ./run.sh' "$TTLLM_DIR" "$TTLLM_VENV"
+new_window "ttllm" "$TTLLM_CMD"
 
 # STT のロードは llama-server / VOICEVOX の準備と独立して進められる。
 # バックグラウンドの失敗は wait で必ず呼び出し元に伝える。

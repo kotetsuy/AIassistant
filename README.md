@@ -39,7 +39,7 @@ Browser (three-vrm)
 | `~/llama.cpp/build/bin/llama-server` | Qwen4 inference (MoE, ~3B active) | 9931 |
 | `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM model (Q4_K, three shards) | — |
 | `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf` | DFlash2 draft model | — |
-| `ttllm/` | FastAPI bridge (STT + llama.cpp), shared venv at `ttllm/.venv` | 8001 |
+| `ttllm/` | FastAPI bridge (STT + llama.cpp), Kanaria venv at `ttllm/.venv-kanaria` | 8001 |
 | `ttllm/stt/` | STT backends: `kanaria.py` (default), `nemo.py`, `whisperx.py` (fallback), `streaming.py` | — |
 | `three-vrm/` | aiohttp server + VRM viewer (HTML/three-vrm) | 8000 |
 | `vtt/` | CLI PTT mic (optional) | — |
@@ -193,7 +193,7 @@ If `/usr/local/lib/libctranslate2.so` is installed, the build succeeded.
 ## 3. Create the standalone WhisperX-ROCm venv (optional)
 
 > :pencil: This venv is only for using the whisperX CLI on its own. The pipeline itself
-> uses the shared `ttllm/.venv` built in step 7, which contains both STT backends. Skip this
+> uses `ttllm/.venv-kanaria` by default. Skip this
 > if you never run whisperX standalone.
 
 
@@ -305,7 +305,16 @@ git -C ~/Speech branch --show-current   # rocm-inference
 
 ---
 
-## 7. Build the shared venv
+## 7. Set up Kanaria
+
+AIassistant and EarthTourGuide use `~/AIassistant/ttllm/.venv-kanaria` for speech recognition and three-vrm. Both use the models in `~/AIassistant/bench/models/kanaria/`. Kanaria runs without PyTorch.
+
+```bash
+cd ~/AIassistant/ttllm
+./install-kanaria.sh
+```
+
+### Optional environment for NeMo and WhisperX
 
 ```bash
 cd ~/AIassistant/ttllm
@@ -325,17 +334,6 @@ three-vrm server:
 
 Override the location with `TTLLM_VENV` if needed. The standalone WhisperX venv at
 `~/whisperx/whisperX-rocm/.venv` is left alone — this is a separate, additional venv.
-
-> :pencil: **three-vrm also runs with the same venv's python.** System python (3.14 on Ubuntu
-> 26.04) has no `aiohttp`, so `start_all.sh` launches three-vrm as
-> `$TTLLM_VENV/bin/python server.py`. `install.sh` already puts `aiohttp` in there; if you
-> built the venv some other way:
->
-> ```bash
-> VIRTUAL_ENV=~/AIassistant/ttllm/.venv uv pip install aiohttp
-> ```
->
-> When starting it by hand, use the venv python rather than `python3 server.py`.
 
 ---
 
