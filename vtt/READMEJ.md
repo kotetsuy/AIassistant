@@ -1,7 +1,7 @@
-# vtt — マイク → WhisperX 文字起こし
+# vtt — マイク → Kanaria 文字起こし
 
 このPCに接続された USB マイク（または任意の入力デバイス）から音声を録って、
-`ttllm` ブリッジ経由で WhisperX に投げて文字起こしする最小構成の CLI です。
+`ttllm` ブリッジ経由で既定の Kanaria v1.0 に送って文字起こしする最小構成の CLI です。
 AIassistant パイプライン（`vtt → ttllm → llama-server → voicevox → three-vrm`）
 の先頭、音声入力の段を担当します。
 
@@ -34,7 +34,7 @@ STT のモデルと ROCm 依存は ttllm 側の共用 venv（`~/AIassistant/ttll
 起こったハマりポイント：
 
 - PortAudio 経由で直接 ALSA の USB デバイスを掴むと 16kHz を拒否されるので、
-  vtt は自動で 48kHz にフォールバックし、リサンプルは WhisperX（ffmpeg）に任せます。
+  vtt は自動で 48kHz にフォールバックし、リサンプルは ttllm（ffmpeg）に任せます。
 
 ## 前提
 
@@ -156,7 +156,7 @@ VAD listening (threshold=0.012, silence=0.8s). Ctrl+C to stop.
 1. `sounddevice` で PortAudio（PipeWire バックエンド）から `float32` / モノラル /
    16 kHz で取り込みます。デバイスが 16 kHz を拒否した場合は、そのデバイスの
    デフォルトレート（USB マイクなら 48 kHz）にフォールバックします。リサンプル
-   は WhisperX（ffmpeg 経由）に任せます。
+   は ttllm（ffmpeg 経由）に任せます。
 2. PCM16 WAV に変換し、`POST {VTT_SERVER}/transcribe` でマルチパート送信。
 3. ttllm 側の `{"transcript": "..."}` を stdout に吐きます。
 
@@ -175,7 +175,6 @@ VAD listening (threshold=0.012, silence=0.8s). Ctrl+C to stop.
 - 1 発話を 55s で切るため、長い読み上げは自動で分割転写されます。連結は呼び出し側で。
 - ttllm が起動していない状態で実行すると `/transcribe` で SystemExit します。
   `cd ~/AIassistant/ttllm && ./run.sh` を別ターミナルで先に立ち上げてください。
-- 初回の `/transcribe` は WhisperX モデルのロードで数十秒かかります。以降は
-  ttllm プロセスが生きている限りウォーム状態なので再ロードは不要です。
+- `start_all.sh` は録音前に `/warmup` を呼びます。Kanaria の GPU エンコーダーの初回コンパイルには数分かかる場合があります。
 - MacBook から RDP ログイン中に Mac 側のマイクを使いたいケースは `--device` で
   RDP 仮想入力を指定してください。`./run.sh --list-devices` で名前が見えます。

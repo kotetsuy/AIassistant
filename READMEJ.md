@@ -5,6 +5,8 @@
 Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS → VRM リップシンク** を
 一気通貫で動かすローカルスタック。ブラウザの 🎤 ボタンを押すとコテコが声で返します。
 
+既定では **Kanaria v1.0** が録音終了後に日本語を一括認識します。**Qwen4-35B-A3B + DFlash2** が回答を生成し、文ができるたびに VOICEVOX が音声を合成します。
+
 <img width="1219" height="1140" alt="https---qiita-image-store s3 ap-northeast-1 amazonaws com-0-263486-86fd1211-a196-4c6d-bf7b-e4ff53d8c5ba" src="https://github.com/user-attachments/assets/4292a4f1-5239-4a83-8c9e-3c3d4610fed2" />
 
 
@@ -16,7 +18,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
          ├─ STT: Kanaria v1.0 (既定) / 日本語 Parakeet 会話版 / NeMo / WhisperX-ROCm
-         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
          ↓ WS (audio + visemes)
@@ -34,6 +36,7 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | `voicevox/` | VOICEVOX Engine (Docker, CPU 推論) | 50021 |
 | `~/llama.cpp/build/bin/llama-server` | Qwen4 推論 (MoE, アクティブ約 3B) | 9931 |
 | `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM モデル（Q4_K、3 分割） | — |
+| `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf` | DFlash2 ドラフトモデル | — |
 | `ttllm/` | FastAPI ブリッジ (STT + llama.cpp)、共用 venv は `ttllm/.venv` | 8001 |
 | `ttllm/stt/` | STT バックエンド: `kanaria.py` (既定) / `nemo.py` / `whisperx.py` (フォールバック) / `streaming.py` | — |
 | `three-vrm/` | aiohttp サーバ + VRM ビューア (HTML/three-vrm) | 8000 |
@@ -44,7 +47,8 @@ Ubuntu + AMD Ryzen AI Max+ 395 (ROCm) 上で、**音声 → STT → LLM → TTS 
 | `Speech/` | NeMo Speech の ROCm ブランチ (`~/Speech` へのシンボリックリンク、`rocm-inference`) | — |
 | `whisperX-rocm/` | WhisperX の ROCm フォーク (`~/whisperx/whisperX-rocm` へのシンボリックリンク) | — |
 
-> :pencil: 既定 LLM は全環境で **Qwen4-35B-A3B (MoE)** です。
+> :pencil: 既定 LLM は全環境で **Qwen4-35B-A3B (MoE) + DFlash2** です。
+> 日本語20問での平均 TTFT は **331.8 ms** でした（[測定条件と結果](TECHNICALJ.md#qwen4--dflash2-の-ttft)）。
 > Ryzen AI Max+ 395 では `LLAMA_BACKEND=nemotron ./start_all.sh` で
 > Nemotron 3.5 Bolt 74B-A9B に切り替えられます。モデルは
 > `~/nemotron-3-5-bolt-74b-a9b-24gb/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf`
@@ -90,7 +94,7 @@ STT_BACKEND=whisperx ./ttllm/run.sh     # 旧バックエンドを強制
 curl -s localhost:8001/health | jq .stt # どちらが実際に使われているか
 ```
 
-短い会話文なら**両者の転写は一致**し、NeMo が 2〜3 倍速い一方、**長く固有名詞の多い発話では
+旧構成の NeMo と WhisperX の比較では、短い会話文なら**両者の転写は一致**し、NeMo が 2〜3 倍速い一方、**長く固有名詞の多い発話では
 WhisperX の方が正確**です。実測値は [`docs/STT移植_PHASE3.md`](./docs/STT移植_PHASE3.md)。
 
 ### ストリーミング STT(任意)
@@ -223,7 +227,7 @@ uv pip install --reinstall --no-deps pybind11 ~/whisperx/ctranslate2-rocm/python
 
 ## 4. llama.cpp を ROCm 対応でビルド
 
-Qwen4-35B-A3B の GGUF を読み込むには、`qwen4exp` に対応した llama.cpp が必要です。
+Qwen4-35B-A3B の GGUF を読み込むには、`qwen4exp` と `draft-dflash2` に対応した llama.cpp が必要です。
 
 ```bash
 cd ~/llama.cpp
@@ -242,22 +246,22 @@ make -j$(nproc)
 
 ```bash
 ./bin/llama-server --version
-# version: 9294 (...) など
+./bin/llama-server --help 2>&1 | grep draft-dflash2
 ```
 
-> :bulb: いまの既定構成 (MoE) は MTP 投機デコードを使いません。dense な Qwen3.6-27B + MTP を
-> 試したい場合のみ、`--spec-type draft-mtp` 対応の master が要ります。詳細は
-> [`TECHNICALJ.md`](./TECHNICALJ.md) の「MTP と MoE の選択」を参照。
+既定の投機デコードには `--spec-type draft-dflash2` を使います。動作確認したビルドは `b13407-26c4f74c7` です。
 
 ---
 
-## 5. Qwen4-35B-A3B モデルを配置
+## 5. Qwen4 と DFlash2 のモデルを配置
 
-3 つの GGUF ファイルを同じ `~/qwen4` ディレクトリに配置します。
-`start_all.sh` は最初のファイルを llama-server に渡します。
+本体の Q4_K 3 分割ファイルを `~/qwen4/` に、ドラフトの Q8_0 を `~/qwen4/MTP/` に置きます。
+`start_all.sh` は本体の先頭ファイルを `-m`、ドラフトを `-md` に指定します。
+ファイル名は `dflash-` で始まりますが、このモデルの方式は `draft-dflash2` です。
 
 ```bash
 ls -lh ~/qwen4/Qwen4-35B-A3B-Q4_K-0000{1,2,3}-of-00003.gguf
+ls -lh ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
 ```
 
 ---
@@ -304,8 +308,7 @@ cd ~/AIassistant/ttllm
 - `nemo-toolkit[asr]`(`Speech` シンボリックリンク経由)
 - `fastapi` / `uvicorn` / `httpx` / `python-multipart` / `pydantic` / `aiohttp`
 
-NeMo モデルの事前キャッシュも行います。`run.sh` は `HF_HUB_OFFLINE=1` で起動するため、
-キャッシュが無いと起動できません。
+`ttllm/install.sh` は Kanaria v1.0 の ONNX ファイルを `bench/models/kanaria/onnx/v1_0/` に取得し、NeMo も事前にキャッシュします。初回の `/warmup` では MIGraphX が GPU 用エンコーダーをコンパイルするため、数分かかることがあります。
 
 場所を変えたい場合は `TTLLM_VENV` で上書きできます。`~/whisperx/whisperX-rocm/.venv` の
 単体 venv はそのまま残ります(これは別に作られる追加の venv です)。
@@ -370,7 +373,7 @@ cd ~/AIassistant
 VOICEVOX・LLM・ttllm・three-vrm を並行起動し、HTTP health check と STT ウォームアップの完了を待ってからブラウザを開きます:
 
 1. VOICEVOX (Docker, port 50021)
-2. llama-server (Qwen4-35B-A3B MoE, port 9931)
+2. llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
 3. ttllm ブリッジ (port 8001)
 4. STT warmup (`POST /warmup` を叩いて初回のモデルロードを済ませる)
 5. three-vrm サーバ (port 8000)
@@ -397,6 +400,18 @@ tmux attach -t aiassistant   # ログを見る
 
 ユーザー発話は薄青、コテコの返答は白の字幕として出ます。初音まで体感 1 秒前後で返ってくれば成功です。
 
+### Kanaria と DFlash2 の動作確認
+
+起動後に一度会話してから、次のコマンドを実行します。
+
+```bash
+curl -fsS http://127.0.0.1:8001/health | python3 -m json.tool
+tmux capture-pane -p -J -t aiassistant:llama -S -2000 | grep -E 'draft-dflash2|draft acceptance' | tail -5
+```
+
+GPU 利用時は `stt.backend` が `kanaria`、`stt.device` が `gpu`、`stt.loaded` が `true` です。
+`stt.supports_streaming=false` は一括認識では正常です。`draft acceptance` の `accepted` は、Qwen4 が採用したドラフトトークン数です。
+
 ## 一括起動 / 停止
 
 ```bash
@@ -410,7 +425,7 @@ tmux attach -t aiassistant   # ログを見る
 | window | コマンド |
 |---|---|
 | 0 voicevox | `docker logs -f voicevox_engine` |
-| 1 llama | `llama-server -m Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
+| 1 llama | `llama-server -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf -md ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf -ngl 999 -ngld 999 -fa on -c 32768 -np 1 --spec-type draft-dflash2 --spec-draft-n-max 3 --host 127.0.0.1 --port 9931` |
 | 2 ttllm | `ttllm/run.sh` (uvicorn) |
 | 3 three-vrm | `python3 three-vrm/server.py` |
 | 4 vtt | `vtt/run.sh --device USB` (CLI PTT, 任意) |

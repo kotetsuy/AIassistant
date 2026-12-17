@@ -6,6 +6,8 @@ A fully local stack that runs **Voice → STT → LLM → TTS → VRM Lip Sync**
 on Ubuntu + AMD Ryzen AI Max+ 395 (ROCm). Press the 🎤 button in your browser and
 Koteko replies in her own voice.
 
+By default, **Kanaria v1.0** transcribes the Japanese utterance when recording ends. **Qwen4-35B-A3B + DFlash2** generates the reply, and VOICEVOX synthesizes each sentence as it arrives.
+
 <img width="1219" height="1140" alt="https---qiita-image-store s3 ap-northeast-1 amazonaws com-0-263486-86fd1211-a196-4c6d-bf7b-e4ff53d8c5ba" src="https://github.com/user-attachments/assets/4292a4f1-5239-4a83-8c9e-3c3d4610fed2" />
 
 
@@ -17,7 +19,7 @@ Browser (three-vrm)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
          ├─ STT: Kanaria v1.0 (default), Japanese Parakeet dialogue, NeMo or WhisperX-ROCm
-         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
+         └─ llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
          ↓ WS (audio + visemes)
@@ -36,8 +38,9 @@ Browser (three-vrm)
 | `voicevox/` | VOICEVOX Engine (Docker, CPU inference) | 50021 |
 | `~/llama.cpp/build/bin/llama-server` | Qwen4 inference (MoE, ~3B active) | 9931 |
 | `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf` | LLM model (Q4_K, three shards) | — |
+| `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf` | DFlash2 draft model | — |
 | `ttllm/` | FastAPI bridge (STT + llama.cpp), shared venv at `ttllm/.venv` | 8001 |
-| `ttllm/stt/` | STT backends: `nemo.py` (default), `whisperx.py` (fallback), `streaming.py` | — |
+| `ttllm/stt/` | STT backends: `kanaria.py` (default), `nemo.py`, `whisperx.py` (fallback), `streaming.py` | — |
 | `three-vrm/` | aiohttp server + VRM viewer (HTML/three-vrm) | 8000 |
 | `vtt/` | CLI PTT mic (optional) | — |
 | `bench/` | STT latency / accuracy benchmarks (see `docs/STT移植_PHASE3.md`) | — |
@@ -46,7 +49,8 @@ Browser (three-vrm)
 | `Speech/` | NeMo Speech, ROCm branch (symlink to `~/Speech`, branch `rocm-inference`) | — |
 | `whisperX-rocm/` | ROCm fork of WhisperX (symlink to `~/whisperx/whisperX-rocm`) | — |
 
-> :pencil: The default LLM on all CPUs is **Qwen4-35B-A3B (MoE)**.
+> :pencil: The default LLM on all CPUs is **Qwen4-35B-A3B (MoE) + DFlash2**.
+> Mean TTFT was **331.8 ms** across 20 Japanese questions. See [benchmark details](TECHNICAL.md#qwen4--dflash2-ttft).
 > On Ryzen AI Max+ 395, use `LLAMA_BACKEND=nemotron ./start_all.sh` to select
 > Nemotron 3.5 Bolt 74B-A9B. Place the model at
 > `~/nemotron-3-5-bolt-74b-a9b-24gb/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf`.
@@ -81,7 +85,7 @@ STT_BACKEND=whisperx ./ttllm/run.sh     # force the old backend
 curl -s localhost:8001/health | jq .stt # which one is actually serving
 ```
 
-On short conversational utterances both backends transcribe identically, and NeMo is 2-3x
+On short conversational utterances NeMo and WhisperX transcribe identically, and NeMo is 2-3x
 faster. WhisperX is more accurate on long, proper-noun-heavy speech. Numbers are in
 [`docs/STT移植_PHASE3.md`](./docs/STT移植_PHASE3.md).
 
@@ -235,7 +239,7 @@ Verify:
 
 ## 4. Build llama.cpp with ROCm support
 
-The Qwen4-35B-A3B GGUF requires a llama.cpp build with `qwen4exp` support.
+The Qwen4-35B-A3B GGUF requires a llama.cpp build with `qwen4exp` and `draft-dflash2` support.
 
 ```bash
 cd ~/llama.cpp
@@ -254,21 +258,22 @@ Post-build check:
 
 ```bash
 ./bin/llama-server --version
-# version: 9294 (...) etc.
+./bin/llama-server --help 2>&1 | grep draft-dflash2
 ```
 
-> :bulb: The current default configuration (MoE) does not use MTP speculative decoding. You
-> only need a `--spec-type draft-mtp`-capable master if you want to try the dense Qwen3.6-27B
-> + MTP. See "The MTP-vs-MoE decision" in [`TECHNICAL.md`](./TECHNICAL.md) for details.
+The default configuration uses `--spec-type draft-dflash2`. The tested build is `b13407-26c4f74c7`.
 
 ---
 
-## 5. Set up the Qwen4-35B-A3B model
+## 5. Set up Qwen4 and DFlash2
 
-Place all three GGUF files in `~/qwen4`. `start_all.sh` passes the first shard to llama-server.
+Place all three Q4_K shards in `~/qwen4/` and the Q8_0 draft in `~/qwen4/MTP/`.
+`start_all.sh` passes the first shard via `-m` and the draft via `-md`.
+The draft filename starts with `dflash-` and its speculative decoding type is `draft-dflash2`.
 
 ```bash
 ls -lh ~/qwen4/Qwen4-35B-A3B-Q4_K-0000{1,2,3}-of-00003.gguf
+ls -lh ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf
 ```
 
 ---
@@ -316,8 +321,7 @@ three-vrm server:
 - `nemo-toolkit[asr]` via the `Speech` symlink
 - `fastapi` / `uvicorn` / `httpx` / `python-multipart` / `pydantic` / `aiohttp`
 
-It also pre-caches the NeMo model, which matters because `run.sh` starts with
-`HF_HUB_OFFLINE=1`.
+`ttllm/install.sh` downloads Kanaria v1.0 ONNX files into `bench/models/kanaria/onnx/v1_0/` and caches NeMo. On the first `/warmup`, MIGraphX may take several minutes to compile the GPU encoder.
 
 Override the location with `TTLLM_VENV` if needed. The standalone WhisperX venv at
 `~/whisperx/whisperX-rocm/.venv` is left alone — this is a separate, additional venv.
@@ -382,7 +386,7 @@ cd ~/AIassistant
 The following services come up serially, with HTTP health checks gating each step:
 
 1. VOICEVOX (Docker, port 50021)
-2. llama-server (Qwen4-35B-A3B MoE, port 9931)
+2. llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
 3. ttllm bridge (port 8001)
 4. STT warmup (POSTs to `/warmup` to load the model and run one throwaway inference)
 5. three-vrm server (port 8000)
@@ -411,6 +415,18 @@ user-gesture requirement). Flow for the 🎤 button at the bottom right:
 User utterances appear as light-blue subtitles, Koteko's replies as white subtitles.
 If the first audio comes back in roughly 1 second, you're good.
 
+### Verify Kanaria and DFlash2
+
+After startup, complete one voice turn and run these checks.
+
+```bash
+curl -fsS http://127.0.0.1:8001/health | python3 -m json.tool
+tmux capture-pane -p -J -t aiassistant:llama -S -2000 | grep -E 'draft-dflash2|draft acceptance' | tail -5
+```
+
+With the GPU encoder active, expect `stt.backend=kanaria`, `stt.device=gpu` and `stt.loaded=true`.
+Batch recognition reports `stt.supports_streaming=false`. The `accepted` count in `draft acceptance` shows how many draft tokens Qwen4 accepted.
+
 ## Start / stop everything
 
 ```bash
@@ -424,7 +440,7 @@ If the first audio comes back in roughly 1 second, you're good.
 | window | command |
 |---|---|
 | 0 voicevox | `docker logs -f voicevox_engine` |
-| 1 llama | `llama-server -m Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf --port 9931 -ngl 99 -c 8192 -fit off` |
+| 1 llama | `llama-server -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf -md ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf -ngl 999 -ngld 999 -fa on -c 32768 -np 1 --spec-type draft-dflash2 --spec-draft-n-max 3 --host 127.0.0.1 --port 9931` |
 | 2 ttllm | `ttllm/run.sh` (uvicorn) |
 | 3 three-vrm | `python3 three-vrm/server.py` |
 | 4 vtt | `vtt/run.sh --device USB` (CLI PTT, optional) |

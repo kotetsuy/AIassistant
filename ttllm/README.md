@@ -37,8 +37,9 @@ and the three-vrm server. torch is pinned to 2.8.x because WhisperX needs
   the **`rocm-inference`** branch
 - The `whisperX-rocm` symlink, and ctranslate2-rocm built and installed to
   `/usr/local`
-- `~/llama.cpp/build/bin/llama-server` already built
-- Qwen4 model at `~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf`
+- `~/llama.cpp/build/bin/llama-server` with `qwen4exp` and `--spec-type draft-dflash2` support
+- All three Qwen4 shards at `~/qwen4/Qwen4-35B-A3B-Q4_K-*-of-00003.gguf`
+- DFlash2 draft at `~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf`
 
 ## Setup
 
@@ -47,8 +48,7 @@ cd ~/AIassistant/ttllm
 ./install.sh
 ```
 
-This adds `fastapi` / `uvicorn` / `httpx` / `python-multipart` / `pydantic`
-to the WhisperX venv.
+The installer sets up the shared `ttllm/.venv` and downloads Kanaria v1.0 and the Japanese Parakeet dialogue model.
 
 ## Launch
 
@@ -58,8 +58,10 @@ to the WhisperX venv.
 cd ~/llama.cpp/build/bin
 ./llama-server \
     -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
+    -md ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf \
     --host 127.0.0.1 --port 9931 \
-    -ngl 99 -c 8192
+    -ngl 999 -ngld 999 -fa on -c 32768 -np 1 \
+    --spec-type draft-dflash2 --spec-draft-n-max 3
 ```
 
 **2. Start the bridge**
@@ -142,6 +144,7 @@ curl -X POST http://localhost:8001/warmup
 | `BRIDGE_HOST`          | `0.0.0.0`               | |
 | `BRIDGE_PORT`          | `8001`                  | |
 | `TTLLM_VENV`           | `~/AIassistant/ttllm/.venv` | Path of the shared venv (holds both STT backends) |
+| `KANARIA_MODEL_DIR` | `bench/models/kanaria/onnx/v1_0` | Kanaria ONNX models and vocabulary |
 | `KANARIA_DEVICE` | `gpu` | Set `cpu` to force the INT8 CPU encoder |
 | `STT_BACKEND`          | `kanaria`               | `kanaria` / `parakeet` / `haas` / `nemo` / `whisperx` / `auto` |
 | `PARAKEET_MODEL`       | `bench/models/parakeet-ja-dialogue/parakeet-tdt_ctc-0.6b-ja-dialogue.nemo` | Model path, resolved relative to the repository by default |
@@ -154,6 +157,13 @@ curl -X POST http://localhost:8001/warmup
 | `NEMO_ATT_CONTEXT_SIZE`| `[56,13]`               | Streaming chunk: `[left,right]` in 80ms frames, chunk = (right+1)×80ms |
 
 ## STT backends
+
+Kanaria transcribes a complete recording before the reply starts streaming.
+The first warm-up compiles and caches the FP32 encoder in the model directory.
+Set `KANARIA_MIGRAPHX_LIB` if the system libraries are outside `/opt/rocm/extras-10/lib`.
+Utterances over 600 frames (about six seconds) use the INT8 CPU encoder for that request.
+GPU failures switch the encoder to CPU for subsequent requests. Check `stt.gpu_error` in
+`/health` for the cause. The decoder and joiner always run on the CPU.
 
 For `STT_BACKEND=auto`, `nemo`, `parakeet`, or `haas`, `run.sh` sets `GPU_MAX_HW_QUEUES=1`
 before HIP initialization, overriding any inherited value. This avoids persistent

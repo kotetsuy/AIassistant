@@ -27,7 +27,7 @@ VOICEVOX (ずんだもん声) の音声合成結果を WebSocket でブラウザ
   ```
   docker start $(docker ps -aq --filter ancestor=voicevox/voicevox_engine:cpu-ubuntu20.04-latest)
   ```
-- **ttllm ブリッジ**（WhisperX + llama.cpp）が `localhost:8001` で稼働していること
+- **ttllm ブリッジ**（Kanaria v1.0 + llama.cpp）が `localhost:8001` で稼働していること
   （マイク入力機能を使う場合のみ必須。`~/AIassistant/ttllm/run.sh`）
 - **llama-server** が `localhost:9931` で稼働していること（ttllm の依存）
 - **コテコ VRM** が `~/AIassistant/vroid/koteko.vrm` に配置されていること
@@ -41,7 +41,7 @@ VOICEVOX (ずんだもん声) の音声合成結果を WebSocket でブラウザ
 three-vrm /voice_chat_speak           (port 8000)
     ↓ multipart POST audio
 ttllm /voice_chat                     (port 8001)
-    ↓ WhisperX STT → llama.cpp LLM
+    ↓ Kanaria v1.0 → Qwen4-35B-A3B + DFlash2
 ttllm returns {transcript, reply}
     ↓ three-vrm が reply を受け取る
 VOICEVOX /audio_query + /synthesis    (port 50021)
@@ -156,4 +156,4 @@ VRMUtils.removeUnnecessaryJoints is deprecated. Use combineSkeletons instead.
 
 ## 次のステップ
 
-マイク入力 → WhisperX(STT) → llama-server Qwen4-35B-A3B → この `/speak` を叩く、というパイプライン連携スクリプトで完全な AIassistant になる。
+マイク入力 → Kanaria(STT) → llama-server (Qwen4-35B-A3B + DFlash2) → この `/speak` を叩く、というパイプライン連携スクリプトで完全な AIassistant になる。

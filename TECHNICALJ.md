@@ -13,8 +13,8 @@
     three-vrm サーバ (port 8000)
          ↓ POST /voice_chat_stream
        ttllm ブリッジ (port 8001)
-         ├─ STT: NeMo Speech (既定) / WhisperX-ROCm (フォールバック)
-         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
+         ├─ STT: Kanaria v1.0（既定、一括認識）
+         └─ llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
          ↓ SSE で token ストリーム
     three-vrm: 文境界で分割 → VOICEVOX (port 50021) → WS 配信
          ↓ WS (audio + visemes)
@@ -25,12 +25,11 @@
 
 ## レイテンシ最適化
 
-### 1. Qwen3 thinking モードを切る
+### 1. Qwen4 の応答設定
 
-既定で Qwen3 は返答前に `reasoning_content` (内部独白) を数百トークン吐き、
-これで数秒の体感遅延が出ます。ttllm から llama-server に
-`chat_template_kwargs: {"enable_thinking": false}` を渡して無効化しています
-(`ttllm/server.py:_call_llama`)。この 1 行だけで LLM 段を 4〜8 秒短縮。
+`ttllm/server.py` の `_call_llama` と `_llm_sse` は両方とも `chat_template_kwargs` で
+`enable_thinking=false` を指定します。DFlash2 の設定は `start_all.sh` が担当します。
+ドラフトモデルが最大 3 トークンを提案し、Qwen4 が検証します。
 
 ### 2. LLM → VOICEVOX のパイプライン化
 
@@ -43,7 +42,7 @@
   `startAt = max(playheadTime, now)` でキュー末尾に連続再生。viseme は絶対時刻で
   スケジュールするので複数チャンクでも干渉しない。
 
-結果 (実測、長文 8 文応答):
+旧構成での実測（8 文の応答）
 
 | 指標 | 改善前 (非streaming) | 改善後 (pipeline) |
 |---|---|---|
@@ -61,8 +60,7 @@ steady state で測定 (2.56 秒の音声サンプル、float16、batch 8、Sile
 | 転写時間 (cold first) | 664 ms | 440 ms | -34% |
 | モデルロード | 6.51 s | 4.83 s | -26% |
 
-**「最初の発話」への効果**: STT 段が **約 227 ms 短縮** されるので、初音までの時間が
-そのぶん早くなります (TTFT に効く)。認識精度は同等(短文では同じテキストを返す)。
+この旧構成の比較で短縮した約 227 ms は、音声認識の処理時間です。LLM の TTFT は音声認識の完了後から測定します。
 
 ### 4. 新ターン開始時に前の発話を即停止
 
@@ -70,10 +68,27 @@ steady state で測定 (2.56 秒の音声サンプル、float16、batch 8、Sile
 `stop(0)` → viseme キューも消す、という処理を入れています (`stopAllPlayback`)。
 サーバの `turn_start` 到着を待たないので体感が即応。
 
-## MTP と MoE の選択 (LLM の経緯)
+## Qwen4 + DFlash2 の TTFT
 
-現在の既定 LLM は **Qwen4-35B-A3B (MoE, Q4_K)** です。以下は以前の
-Qwen3.6-27B + MTP 構成から Qwen3.6-35B-A3B に切り替えたときの記録です。
+2026-12-17 に Ryzen AI Max+ 395（Radeon 8060S）で測定しました。
+LLM へのリクエスト送信開始から、最初の空でない `delta.content` を受信するまでの時間です。
+音声認識、音声合成、ブラウザ再生は含みません。
+
+| 回数 | 平均 | 中央値 | 最小 | 最大 |
+|---:|---:|---:|---:|---:|
+| 20 | 331.8 ms | 334.5 ms | 261.1 ms | 359.7 ms |
+
+- `llama-server` b13407-26c4f74c7、Qwen4-35B-A3B Q4_K、DFlash2 Q8_0。コンテキスト長 32,768、1 スロット、ドラフトは最大 3 トークン。
+- ウォームアップ 1 回を除き、コテコの既定システムプロンプトで日本語 20 問を履歴なしで 1 問ずつ送信しました。
+- `temperature=0.7`、`max_tokens=512`、`enable_thinking=false`、`cache_prompt=false`。通常の会話ではプロンプトの再利用状況によって TTFT が変わります。
+
+[各質問の測定値](bench/qwen4-comparison/dflash2-ttft-20261217.csv)。再測定するには `./start_all.sh` で起動後、リポジトリ直下で次を実行します。
+
+```bash
+LLAMA_PORT=9931 python3 bench/qwen4-comparison/evaluate.py qwen4-dflash2
+```
+
+## MTP と MoE の選択 (LLM の経緯)
 
 ### 旧構成: Qwen3.6-27B + MTP 投機デコード
 
@@ -105,7 +120,7 @@ dense な 27B はそもそも遅い。1 トークンあたりアクティブ約 
 | TTFT | 約 360 ms | **約 88 ms** | 約 4x |
 | 生成 tokens/sec | 約 5.0 | **約 19.8** | 約 4x |
 
-MoE は MTP を使わなくても TTFT・生成速度の両方で勝るため、現構成では MTP を外しています。
+MoE は MTP を使わなくても TTFT・生成速度の両方で勝るため、当時は Qwen3.6 の MoE を採用しました。
 dense 27B + MTP を再評価したい場合は、`--spec-type draft-mtp` 対応の llama.cpp master を
 ビルドし、`Qwen3.6-27B-MTP-Q8_0.gguf` (MTP 層入り、約 29GB) を使ってください。MTP 層は
 以下で確認できます:
@@ -149,7 +164,7 @@ MTP サポートは llama.cpp の PR [#22673](https://github.com/ggml-org/llama.
 決まるので、11 tok/s では第 1 文の長さが支配項になります。MoE は 30 回すべて 1 秒以内でしたが、
 dense 27B は 16 回しか収まりません。
 
-**結論: このクラスで Qwen3.8 の MoE 版が出るまで Qwen3.6-35B-A3B を継続します。**
+この評価時点では Qwen3.6-35B-A3B を継続しました。
 (`Qwen/Qwen3.8-2.4T-A95B` は MoE ですが本機には大きすぎます。) MoE 版が出たときに
 再検討する価値がある項目が 2 つあり、どちらも dense でも効きます:
 
@@ -219,21 +234,30 @@ VRM のデフォルトは T-pose なので、ロード直後に `applyRestPose()
 
 ## STT バックエンドの設計
 
-### なぜ 2 系統なのか
+### Kanaria v1.0 の一括認識
 
-移植前は WhisperX-ROCm 一択だった。NeMo Speech に切り替えるにあたり WhisperX を消さず
-**同一プロセス内で実行時フォールバックできる形**にしてある。理由は 2 つ:
+既定の `STT_BACKEND=kanaria` では、録音を 16 kHz モノラルに変換し、末尾に無音を足さずに特徴量を抽出します。
+`/voice_chat_stream` は転写が確定してから回答をトークン単位で配信します。発話途中の部分転写が必要な場合は NeMo を選択してください。
 
-1. NeMo は ROCm 公式サポート外の構成で動かしている。壊れたときに会話が止まるのは困る
-2. 長く固有名詞の多い発話では **WhisperX の方が正確**(実測は後述)。用途によって選べる方がいい
+- 600 フレーム（約 6 秒）までは MIGraphX の FP32 GPU エンコーダーを使います。デコーダーとジョイナーは CPU で動作します。
+- 上限を超えた発話だけを INT8 CPU エンコーダーで処理します。次の短い発話では GPU を再び使えます。
+- GPU の初期化や推論に失敗すると、以降は CPU で処理します。`/health` の `stt.gpu_error` に理由が残ります。`KANARIA_DEVICE=cpu` でも CPU を指定できます。
+
+### NeMo と WhisperX の切り替え
+
+`STT_BACKEND=auto` を選ぶと NeMo から開始し、失敗時は既定で WhisperX に切り替えます。Kanaria 内の GPU から CPU への切り替えとは独立した設定です。
 
 ### 構成
 
 ```
 ttllm/stt/
   base.py       STTBackend 抽象基底 — transcribe_path(path) -> str が契約の中心
-  audio.py      ffmpeg で webm/ogg/mp4 → 16kHz mono float32 + 末尾 0.5 秒パディング
-  nemo.py       NeMoBackend (既定)
+  audio.py        ffmpeg → 16 kHz mono float32
+  kanaria.py      KanariaBackend (既定)
+  kanaria_gpu.py  KanariaGpuEncoder (MIGraphX)
+  parakeet.py     Parakeet
+  haas.py         Haas
+  nemo.py         NeMoBackend
   whisperx.py   WhisperXBackend (フォールバック)
   streaming.py  StreamSession — cache-aware ストリーミングのセッション状態
   __init__.py   STTRouter — バックエンド選択とフォールバック
@@ -242,7 +266,7 @@ ttllm/stt/
 `server.py` の `_transcribe_path()` は薄いラッパとして残してあるので、
 `/transcribe` `/voice_chat` `/voice_chat_stream` の 3 エンドポイントは無改修。
 
-### 設計上の判断
+### NeMo の設計上の判断
 
 - **`model.transcribe()` は使わない。** 呼び出しごとに Lhotse dataloader を再構築し、
   1 リクエストあたり 0.2〜0.4 秒を浪費する。encoder forward と
@@ -254,7 +278,7 @@ ttllm/stt/
 - **言語プロンプトは `ja-JP`。** `ja` 単体は `prompt_dictionary` に無く拒否される
 - **フォールバックは必ず WARNING と `/health` に出す。** 無言で別モデルに変わるのが最悪
 
-### ストリーミング経路
+### NeMo のストリーミング経路
 
 ```
 Browser  getUserMedia → AudioWorklet(生PCM) → 16kHz mono へ間引き
@@ -336,7 +360,7 @@ LLM の最初の一文の生成と VOICEVOX 合成が支配的なため。
 - **VOICEVOX は CPU 推論**。ROCm との VRAM 競合を避けるための選択で、
   短文なら十分リアルタイム。長文では合成が律速になる可能性あり。
 - **Chrome の AudioContext** は初回クリックが必須 (user-gesture 要件)。
-- **Qwen3 の thinking** は ttllm 経由では常に OFF ですが、llama-server を直叩きする場合は
+- **Qwen4 の thinking** は ttllm 経由では常に OFF ですが、llama-server を直叩きする場合は
   `chat_template_kwargs` を自分で付与する必要があります。
 
 ## パスについて
@@ -369,7 +393,7 @@ LLM の最初の一文の生成と VOICEVOX 合成が支配的なため。
 | 初回発話が遅い | `curl -X POST :8001/warmup` で STT 先読み(ロード + ウォームアップ推論で約 33 秒) |
 | STT が急に whisperX になっている | NeMo が落ちてフォールバックした。`curl -s :8001/health \| jq .stt.last_error` で理由を確認 |
 | NeMo が `Cannot reach https://huggingface.co/...: offline mode` で落ちる | `run.sh` が `HF_HUB_OFFLINE=1` で起動するため。`ttllm/install.sh` を実行してモデルをキャッシュする |
-| ストリーミングにしても部分転写が出ない | `/health` の `stt.supports_streaming` を確認。whisperX バックエンドでは非対応で一括経路に倒れる |
+| ストリーミングにしても部分転写が出ない | `/health` の `stt.supports_streaming` を確認。Kanaria と WhisperX では非対応で一括経路に倒れる |
 | 腕の向きがおかしい (VRM 差し替え時) | `zundamon.html:applyRestPose` の `rotation.z` 符号を反転 |
 | 背景が切り替わらない | DevTools console で `/images_list` のレスポンスを確認。画像を置いたらブラウザリロード |
 | VRM が読めない | `server.py` の `VRM_DIR` と実ファイルパスを確認。ファイル名は `zundamon.html` の `VRM_URL` に一致させる |
@@ -377,18 +401,13 @@ LLM の最初の一文の生成と VOICEVOX 合成が支配的なため。
 
 ## まとめ
 
-ローカル完結で、クラウド API に依存しない「声で会話できるコテコ」を、
-AMD Ryzen AI Max+ 395 + ROCm のワンマシン上で動かすことをゴールにしています。
-Qwen3.6-35B-A3B (MoE) の thinking 抑制、LLM→TTS パイプライン化、STT の turbo 化で、
-初音まで約 1 秒を達成しつつ、違和感のない待機モーションと背景演出を最小コードで付けています。
-帯域が細い iGPU でも、アクティブ約 3B の MoE により TTFT・生成速度の両方で快適に動きます。
+既定構成では Kanaria v1.0 が日本語を認識し、Qwen4-35B-A3B と DFlash2 が回答を生成します。VOICEVOX は文ごとに音声を合成し、ブラウザが音声と口の動きを同期します。
 
 拡張の余地は以下あたりです。
 
 - 会話履歴の保持 (現在は毎ターンステートレス、`history` パラメタで渡すだけ)
 - VRMA 形式の idle アニメ読み込み (現在はプロシージャル)
 - VOICEVOX を GPU ビルドに差し替え (長文応答の合成を高速化)
-- smaller STT model への切替 (medium で 200〜300 ms 短縮可能)
 - LLM ストリーミング中の手振りジェスチャ連動
 - マルチモーダル (画像入力) の活用 (`mmproj-F16.gguf` で対応可能)
 </content>

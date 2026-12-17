@@ -38,9 +38,9 @@ HTTP サービスとして独立しており、必要な部分だけ差し替え
        │       │               │
        ▼       ▼               │
 ┌────────┐ ┌──────────────┐ │
-│WhisperX│ │ llama-server │ │
+│Kanaria │ │ llama-server │ │
 │  ROCm  │ │  (llama.cpp) │ │
-│        │ │ Qwen4-35B  │ │
+│        │ │Qwen4+DFlash2 │ │
 └────────┘ └──────────────┘ │
                                 │
            ┌────────────────┘
@@ -72,7 +72,7 @@ HTTP サービスとして独立しており、必要な部分だけ差し替え
 ~/AIassistant/
 ├── whisperX-rocm        # → ~/AIzunda/whisperX-rocm へのシンボリックリンク（STT）
 ├── llama.cpp            # → ~/llama.cpp へのシンボリックリンク（LLM 推論エンジン）
-├── ttllm/               # WhisperX ↔ llama.cpp ブリッジ（FastAPI）
+├── ttllm/               # Kanaria ↔ llama.cpp ブリッジ（FastAPI）
 ├── voicevox/            # VOICEVOX Docker 起動定義・テストスクリプト
 ├── three-vrm/           # VRM ビューア兼 VOICEVOX 中継（aiohttp）
 │   └── TalkingHead/     # ブラウザ側フロント（zundamon.html）
@@ -134,7 +134,7 @@ uv pip install --reinstall pybind11 ~/whisperx/ctranslate2-rocm/python
 llama.cpp 本体側の `CLAUDE.md` / `AGENTS.md` に従う。ROCm (HIP) 対応で
 `llama-server` をビルドしておく。
 
-### 4. ttllm ブリッジの依存を whisperX venv に追加
+### 4. ttllm の共用環境を作成して Kanaria を取得
 ```bash
 cd ~/AIassistant/ttllm && ./install.sh
 ```
@@ -169,15 +169,17 @@ curl -s http://localhost:50021/version
 cd ~/llama.cpp/build/bin
 ./llama-server \
     -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
+    -md ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf \
     --host 127.0.0.1 --port 9931 \
-    -ngl 99 -c 8192
+    -ngl 999 -ngld 999 -fa on -c 32768 -np 1 \
+    --spec-type draft-dflash2 --spec-draft-n-max 3
 ```
 
-### ③ ttllm ブリッジ（WhisperX + LLM）
+### ③ ttllm ブリッジ（Kanaria + Qwen4 + DFlash2）
 ```bash
 cd ~/AIassistant/ttllm && ./run.sh
 # http://localhost:8001/docs で Swagger UI
-curl -X POST http://localhost:8001/warmup  # WhisperX 先読み推奨
+curl -X POST http://localhost:8001/warmup  # Kanaria の事前ロード
 ```
 
 ### ④ three-vrm（VRM ビューア兼 VOICEVOX 中継）

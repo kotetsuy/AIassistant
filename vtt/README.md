@@ -1,7 +1,7 @@
-# vtt — Mic → WhisperX transcription
+# vtt — Mic → Kanaria transcription
 
 A minimal CLI that captures audio from a USB mic (or any input device) on this
-machine and sends it through the `ttllm` bridge to WhisperX for transcription.
+machine and sends it through the `ttllm` bridge to the selected STT backend (Kanaria v1.0 by default).
 It sits at the head of the AIassistant pipeline
 (`vtt → ttllm → llama-server → voicevox → talkinghead/zundavrm`)
 as the voice-input stage.
@@ -19,9 +19,7 @@ vtt/
 └── README.md    # this file
 ```
 
-It is a thin client that POSTs WAV to `ttllm`'s `/transcribe`. WhisperX /
-torch-ROCm / ctranslate2-rocm live on the ttllm side
-(`~/whisperx/whisperX-rocm`), so vtt itself only installs
+It is a thin client that POSTs WAV to `ttllm`'s `/transcribe`. The server handles recognition, so vtt only installs
 `numpy` / `sounddevice` / `soundfile` / `httpx`.
 
 ## Verified configuration
@@ -37,7 +35,7 @@ torch-ROCm / ctranslate2-rocm live on the ttllm side
 Gotcha encountered:
 
 - When PortAudio opens a USB ALSA device directly, 16 kHz is often refused.
-  vtt automatically falls back to 48 kHz and lets WhisperX (ffmpeg) handle
+  vtt automatically falls back to 48 kHz and lets ttllm (ffmpeg) handle
   resampling.
 
 ## Prerequisites
@@ -161,7 +159,7 @@ Example: VAD continuous transcription with JSON logging.
 
 1. `sounddevice` captures `float32` / mono / 16 kHz from PortAudio (PipeWire
    backend). If the device refuses 16 kHz, vtt falls back to its native rate
-   (48 kHz for USB mics) and lets WhisperX (via ffmpeg) handle the resample.
+   (48 kHz for USB mics) and lets ttllm (via ffmpeg) handle the resample.
 2. The buffer is written as PCM16 WAV and sent as multipart to
    `POST {VTT_SERVER}/transcribe`.
 3. `{"transcript": "..."}` from ttllm is printed to stdout.
@@ -182,8 +180,7 @@ the llama.cpp reply in one shot. To call directly from a browser
   Re-join on the caller side if you need.
 - If ttllm is not running, `/transcribe` will SystemExit. Start it first
   in another terminal: `cd ~/AIassistant/ttllm && ./run.sh`.
-- The first `/transcribe` takes tens of seconds while WhisperX loads. After
-  that it stays warm as long as the ttllm process is alive — no reload needed.
+- `start_all.sh` calls `/warmup` before recording. The initial Kanaria GPU encoder compilation can take several minutes.
 - If you are RDP-ing into this box from a MacBook and want to use the Mac's
   mic, pass `--device` pointing at the RDP virtual input. `./run.sh
   --list-devices` shows the names.

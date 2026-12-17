@@ -31,7 +31,13 @@ LLAMA_MODEL="$QWEN_MODEL"
 LLAMA_MODEL_NAME="Qwen4-35B-A3B"
 LLAMA_MODEL_ARGS=()
 case "$LLAMA_BACKEND" in
-qwen) ;;
+qwen)
+    QWEN_DRAFT="${HOME}/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf"
+    LLAMA_MODEL_ARGS=(
+        -md "$QWEN_DRAFT" -ngl 999 -ngld 999 -fa on -c 32768 -np 1
+        --spec-type draft-dflash2 --spec-draft-n-max 3
+    )
+    ;;
 nemotron)
     if ! grep -Eiq '^model name[[:space:]]*:.*AMD RYZEN AI MAX\+ 395([[:space:]]|$)' /proc/cpuinfo; then
         printf '%s\n' 'Nemotron は Ryzen AI Max+ 395 環境専用です。' >&2
@@ -39,7 +45,7 @@ nemotron)
     fi
     LLAMA_MODEL="/home/$USER/nemotron-3-5-bolt-74b-a9b-24gb/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB.gguf"
     LLAMA_MODEL_NAME="Nemotron 3.5 Bolt 74B-A9B"
-    LLAMA_MODEL_ARGS=(--jinja --reasoning off --parallel 1)
+    LLAMA_MODEL_ARGS=(-ngl 99 -c 8192 -fit off --jinja --reasoning off --parallel 1)
     ;;
 *)
     printf '不明な LLAMA_BACKEND: %s (qwen / nemotron)\n' "$LLAMA_BACKEND" >&2
@@ -48,8 +54,6 @@ nemotron)
 esac
 LLAMA_HOST="127.0.0.1"
 LLAMA_PORT="9931"
-LLAMA_CTX="8192"
-LLAMA_NGL="99"
 
 VOICEVOX_CONTAINER="voicevox_engine"
 VOICEVOX_IMAGE="voicevox/voicevox_engine:cpu-ubuntu24.04-0.26.0"
@@ -116,6 +120,7 @@ command -v google-chrome >/dev/null || warn "google-chrome が見つかりませ
 [[ -x "$LLAMA_BIN"           ]] || die "llama-server が見つかりません: $LLAMA_BIN"
 [[ -f "$LLAMA_MODEL"         ]] || die "${LLAMA_MODEL_NAME} モデルが見つかりません: $LLAMA_MODEL"
 if [[ "$LLAMA_BACKEND" == qwen ]]; then
+    [[ -f "$QWEN_DRAFT" ]] || die "DFlash2 モデルが見つかりません: $QWEN_DRAFT"
     for shard in 00002 00003; do
         shard_path="${QWEN_MODEL%-00001-of-00003.gguf}-${shard}-of-00003.gguf"
         [[ -f "$shard_path" ]] || die "${LLAMA_MODEL_NAME} の分割ファイルが見つかりません: $shard_path"
@@ -158,11 +163,10 @@ tmux new-session -d -s "$SESSION" -n voicevox \
 # ---- 2. llama-server ----------------------------------------------------
 
 log "LLM: ${LLAMA_MODEL_NAME} (${LLAMA_MODEL})"
-printf -v LLAMA_MODEL_QUOTED '%q' "$LLAMA_MODEL"
-LLAMA_CMD="ROCM_PATH=${ROCM_PATH} \
-HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES} \
-LD_LIBRARY_PATH=${LD_LIBRARY_PATH} \
-${LLAMA_BIN} -m ${LLAMA_MODEL_QUOTED} --host ${LLAMA_HOST} --port ${LLAMA_PORT} -ngl ${LLAMA_NGL} -c ${LLAMA_CTX} -fit off ${LLAMA_MODEL_ARGS[*]}"
+printf -v LLAMA_CMD '%q ' env "ROCM_PATH=$ROCM_PATH" \
+    "HIP_VISIBLE_DEVICES=$HIP_VISIBLE_DEVICES" "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" \
+    "$LLAMA_BIN" -m "$LLAMA_MODEL" "${LLAMA_MODEL_ARGS[@]}" \
+    --host "$LLAMA_HOST" --port "$LLAMA_PORT"
 
 new_window "llama" "$LLAMA_CMD"
 

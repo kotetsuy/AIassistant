@@ -28,7 +28,7 @@ WebSocket and lip-syncs a VRM 1.0 model (Zundamon) using `@pixiv/three-vrm`.
   ```
   docker start $(docker ps -aq --filter ancestor=voicevox/voicevox_engine:cpu-ubuntu20.04-latest)
   ```
-- **ttllm bridge** (WhisperX + llama.cpp) running on `localhost:8001`
+- **ttllm bridge** (Kanaria v1.0 + llama.cpp) running on `localhost:8001`
   (only required if you want mic input; `~/AIzunda/ttllm/run.sh`)
 - **llama-server** running on `localhost:9931` (a dependency of ttllm)
 - **Zundamon VRM** placed at
@@ -43,7 +43,7 @@ Mic (browser zundamon.html)
 three-vrm /voice_chat_speak           (port 8000)
     ↓ multipart POST audio
 ttllm /voice_chat                     (port 8001)
-    ↓ WhisperX STT → llama.cpp LLM
+    ↓ Kanaria v1.0 → Qwen4-35B-A3B + DFlash2
 ttllm returns {transcript, reply}
     ↓ three-vrm receives reply
 VOICEVOX /audio_query + /synthesis    (port 50021)
@@ -165,5 +165,5 @@ Will be removed in the next major release.
 
 ## Next step
 
-Mic input → WhisperX (STT) → llama-server Qwen3-35B-A3B → call this `/speak`:
+Mic input → Kanaria (STT) → llama-server (Qwen4-35B-A3B + DFlash2) → call this `/speak`:
 that pipeline glue script is what turns this into a fully working AI Zundamon.

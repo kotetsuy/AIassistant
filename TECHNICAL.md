@@ -13,8 +13,8 @@ Browser (three-vrm)
     three-vrm server (port 8000)
          ↓ POST /voice_chat_stream
        ttllm bridge (port 8001)
-         ├─ STT: NeMo Speech (default) / WhisperX-ROCm (fallback)
-         └─ llama-server (Qwen4-35B-A3B MoE, port 9931)
+         ├─ STT: Kanaria v1.0 (default, batch)
+         └─ llama-server (Qwen4-35B-A3B MoE + DFlash2, port 9931)
          ↓ Token stream over SSE
     three-vrm: split at sentence boundaries → VOICEVOX (port 50021) → push over WS
          ↓ WS (audio + visemes)
@@ -26,12 +26,11 @@ even for long replies, the goal is **first audio in the 1-second range**.
 
 ## Latency optimization
 
-### 1. Disable Qwen3 thinking mode
+### 1. Qwen4 response settings
 
-By default, Qwen3 emits several hundred tokens of `reasoning_content` (internal monologue)
-before its answer, which adds a few seconds of perceived delay. ttllm passes
-`chat_template_kwargs: {"enable_thinking": false}` to llama-server to disable it
-(see `ttllm/server.py:_call_llama`). This single line shaves 4–8 seconds off the LLM stage.
+Both `_call_llama` and `_llm_sse` in `ttllm/server.py` set `enable_thinking=false` in
+`chat_template_kwargs`. The launcher `start_all.sh` enables DFlash2. Its draft model proposes
+up to three tokens at a time for Qwen4 to verify.
 
 ### 2. Pipeline LLM → VOICEVOX
 
@@ -45,7 +44,7 @@ before its answer, which adds a few seconds of perceived delay. ttllm passes
   continuous playback at `startAt = max(playheadTime, now)`. Visemes are scheduled
   on absolute time, so they don't collide across chunks.
 
-Result (measured, long-form 8-sentence reply):
+Earlier measurements with an eight-sentence reply
 
 | Metric | Before (non-streaming) | After (pipeline) |
 |---|---|---|
@@ -63,9 +62,7 @@ in `/warmup`-ed steady state (2.56-second audio sample, float16, batch 8, Silero
 | Transcription time (cold first) | 664 ms | 440 ms | -34% |
 | Model load | 6.51 s | 4.83 s | -26% |
 
-**Effect on the "first utterance"**: the STT stage gets **about 227 ms shorter**, so the
-time to first audio improves by that much (it helps TTFT). Recognition accuracy is on par
-(short sentences return the same text).
+The 227 ms reduction in this earlier WhisperX comparison applies to transcription. LLM TTFT measurement starts after transcription.
 
 ### 4. Stop the previous utterance immediately when a new turn starts
 
@@ -73,10 +70,27 @@ The moment the mic is pressed, the client `stop(0)`s every currently scheduled
 `AudioBufferSourceNode` and flushes the viseme queue (`stopAllPlayback`). Because it
 doesn't wait for the server's `turn_start` to arrive, the UI feels instantly responsive.
 
-## The MTP-vs-MoE decision (LLM history)
+## Qwen4 + DFlash2 TTFT
 
-The current default LLM is **Qwen4-35B-A3B (MoE, Q4_K)**. The sections below document
-the earlier switch from Qwen3.6-27B with MTP to Qwen3.6-35B-A3B.
+Measured on 2026-12-17 on a Ryzen AI Max+ 395 with Radeon 8060S.
+Time to first token runs from the start of the request to llama-server until the client
+receives the first nonempty `delta.content`. It excludes STT, TTS and browser playback.
+
+| Trials | Mean | Median | Min | Max |
+|---:|---:|---:|---:|---:|
+| 20 | 331.8 ms | 334.5 ms | 261.1 ms | 359.7 ms |
+
+- `llama-server` b13407-26c4f74c7, Qwen4-35B-A3B Q4_K, DFlash2 Q8_0, 32,768-token context, one slot, up to three draft tokens.
+- After one unmeasured warm-up, the client sent 20 different Japanese questions sequentially with Koteko's default system prompt and no conversation history.
+- `temperature=0.7`, `max_tokens=512`, `enable_thinking=false`, `cache_prompt=false`. Prompt reuse in normal conversations can change TTFT.
+
+See the [per-question timings](bench/qwen4-comparison/dflash2-ttft-20261217.csv). To repeat the test, start the app with `./start_all.sh` and run the following from the repository root.
+
+```bash
+LLAMA_PORT=9931 python3 bench/qwen4-comparison/evaluate.py qwen4-dflash2
+```
+
+## The MTP-vs-MoE decision (LLM history)
 
 ### Old setup: Qwen3.6-27B + MTP speculative decoding
 
@@ -110,8 +124,7 @@ is dramatically faster:
 | TTFT | ~360 ms | **~88 ms** | ~4x |
 | Generation tokens/sec | ~5.0 | **~19.8** | ~4x |
 
-The MoE wins on both TTFT and generation rate even without MTP, so the current setup drops
-MTP entirely. If you want to re-evaluate the dense 27B + MTP, build a llama.cpp master that
+The MoE wins on both TTFT and generation rate even without MTP, so that version used Qwen3.6 MoE without MTP. If you want to re-evaluate the dense 27B + MTP, build a llama.cpp master that
 supports `--spec-type draft-mtp` and use `Qwen3.6-27B-MTP-Q8_0.gguf` (includes the MTP
 layer, ~29GB). You can confirm the MTP layer with:
 
@@ -154,8 +167,7 @@ The median barely moves, but the distribution breaks into clusters (batch: ~810 
 many tokens the first sentence takes, and at 11 tok/s that length dominates the result. The
 MoE kept all 30 runs under a second; the dense 27B only manages 16.
 
-**Conclusion: stay on Qwen3.6-35B-A3B until a MoE build of Qwen3.8 in this size class
-ships.** (`Qwen/Qwen3.8-2.4T-A95B` is a MoE, but far too large for this machine.) Two things
+The project kept Qwen3.6-35B-A3B at the time. (`Qwen/Qwen3.8-2.4T-A95B` is a MoE, but far too large for this machine.) Two things
 worth revisiting when that happens, both of which would also help the dense model:
 
 - `ttllm/run.sh` has a `SYSTEM_PROMPT` that constrains the first sentence to 15 characters,
@@ -224,23 +236,30 @@ into a natural standing position and bends the elbows by about 14° (`zundamon.h
 
 ## STT backend design
 
-### Why two backends
+### Kanaria v1.0 batch recognition
 
-Before the migration this was WhisperX-ROCm only. Moving to NeMo Speech did not remove it:
-both live in one process with a **runtime fallback**, for two reasons.
+With the default `STT_BACKEND=kanaria`, the bridge converts the recording to 16 kHz mono and extracts features without adding trailing silence.
+Once transcription finishes, `/voice_chat_stream` streams the response tokens. Choose NeMo for partial transcripts during recording.
 
-1. NeMo runs here on a configuration NVIDIA does not support (ROCm). If it breaks, the
-   conversation should not stop.
-2. WhisperX is **more accurate on long, proper-noun-heavy speech** (numbers below), so
-   having the choice is worth the extra VRAM.
+- The MIGraphX FP32 GPU encoder handles up to 600 frames (about six seconds). The decoder and joiner run on the CPU.
+- Longer utterances use the INT8 CPU encoder for that request only. The next short utterance can use the GPU again.
+- GPU initialization or inference failures switch subsequent requests to the CPU. Check `stt.gpu_error` in `/health` for the reason. Set `KANARIA_DEVICE=cpu` to select CPU explicitly.
+
+### NeMo and WhisperX fallback
+
+`STT_BACKEND=auto` starts with NeMo and switches to WhisperX by default on failure. This setting is independent of Kanaria's CPU fallback.
 
 ### Layout
 
 ```
 ttllm/stt/
   base.py       STTBackend ABC — transcribe_path(path) -> str is the whole contract
-  audio.py      ffmpeg: webm/ogg/mp4 → 16kHz mono float32, plus 0.5s of trailing silence
-  nemo.py       NeMoBackend (default)
+  audio.py        ffmpeg → 16 kHz mono float32
+  kanaria.py      KanariaBackend (default)
+  kanaria_gpu.py  KanariaGpuEncoder (MIGraphX)
+  parakeet.py     Parakeet
+  haas.py         Haas
+  nemo.py         NeMoBackend
   whisperx.py   WhisperXBackend (fallback)
   streaming.py  StreamSession — per-utterance cache-aware streaming state
   __init__.py   STTRouter — backend selection and fallback
@@ -249,7 +268,7 @@ ttllm/stt/
 `_transcribe_path()` survives in `server.py` as a thin wrapper, so `/transcribe`,
 `/voice_chat` and `/voice_chat_stream` did not change at all.
 
-### Decisions worth knowing
+### NeMo design decisions
 
 - **`model.transcribe()` is not used.** It rebuilds a Lhotse dataloader per call, costing
   0.2-0.4s per request. Calling the encoder and `rnnt_decoder_predictions_tensor()` directly
@@ -263,7 +282,7 @@ ttllm/stt/
 - **Every fallback is logged at WARNING and surfaced in `/health`.** Silently switching
   models is the worst possible failure mode.
 
-### Streaming path
+### NeMo streaming path
 
 ```
 Browser  getUserMedia → AudioWorklet (raw PCM) → downsample to 16kHz mono
@@ -342,7 +361,7 @@ Details in `docs/STT移植_PHASE3.md`; raw data in `bench/results.json`.
 - **VOICEVOX runs CPU inference**. This avoids VRAM contention with ROCm; short utterances
   are comfortably real-time, but long responses may become TTS-bound.
 - **Chrome's AudioContext** requires an initial click (user-gesture requirement).
-- **Qwen3 thinking** is always OFF when going through ttllm, but if you call llama-server
+- **Qwen4 thinking** is always OFF when going through ttllm, but if you call llama-server
   directly, you'll need to add `chat_template_kwargs` yourself.
 
 ## About paths
@@ -382,19 +401,13 @@ works for other users too, as long as the directory layout
 
 ## Summary
 
-The goal is to run a "Koteko you can talk to with your voice" entirely locally on a single
-AMD Ryzen AI Max+ 395 + ROCm machine, with no dependency on cloud APIs. By suppressing
-Qwen3.6-35B-A3B (MoE) thinking, pipelining LLM→TTS, and using the turbo STT model, we hit
-roughly 1 second to first audio while adding unobtrusive idle motion and background effects
-with minimal code. Even on bandwidth-limited iGPUs, the ~3B-active MoE keeps both TTFT and
-generation rate comfortable.
+Kanaria v1.0 transcribes Japanese speech. Qwen4-35B-A3B with DFlash2 generates the reply, VOICEVOX synthesizes each sentence, and the browser synchronizes audio and lip movements.
 
 Possible extensions:
 
 - Conversation history (currently stateless per turn — just pass it via the `history` parameter)
 - Loading idle animations in VRMA format (currently procedural)
 - Swapping VOICEVOX for a GPU build (to speed up TTS for long responses)
-- Switching to a smaller STT model (medium can cut another 200–300 ms)
 - Linking hand-gesture motion to live LLM streaming
 - Leveraging multimodal (image input) support (available via `mmproj-F16.gguf`)
 </content>

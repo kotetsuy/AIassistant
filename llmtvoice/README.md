@@ -36,9 +36,9 @@ individual README (`whisperX-rocm` / `ttllm` / `voicevox` / `three-vrm`).
        │       │               │
        ▼       ▼               │
 ┌────────┐ ┌──────────────┐ │
-│WhisperX│ │ llama-server │ │
+│Kanaria │ │ llama-server │ │
 │  ROCm  │ │  (llama.cpp) │ │
-│        │ │ Qwen4-35B  │ │
+│        │ │Qwen4+DFlash2 │ │
 └────────┘ └──────────────┘ │
                                 │
            ┌────────────────┘
@@ -71,7 +71,7 @@ individual README (`whisperX-rocm` / `ttllm` / `voicevox` / `three-vrm`).
 ├── whisperX-rocm/       # STT (WhisperX + CTranslate2-ROCm)
 ├── ctranslate2-rocm/    # CTranslate2 with ROCm/HIP (built from source)
 ├── llama.cpp/           # LLM inference engine (llama-server)
-├── ttllm/               # WhisperX ↔ llama.cpp bridge (FastAPI)
+├── ttllm/               # Kanaria ↔ llama.cpp bridge (FastAPI)
 ├── voicevox/            # VOICEVOX Docker launch + test scripts
 ├── three-vrm/           # VRM viewer + VOICEVOX relay (aiohttp)
 │   └── TalkingHead/     # Browser front-end (zundamon.html)
@@ -133,7 +133,7 @@ uv pip install --reinstall pybind11 ~/AIzunda/ctranslate2-rocm/python
 Follow llama.cpp's own `CLAUDE.md` / `AGENTS.md`. Build `llama-server` with
 ROCm (HIP) support.
 
-### 4. Add the ttllm bridge's deps to the WhisperX venv
+### 4. Set up the shared ttllm environment and download Kanaria
 ```bash
 cd ~/AIzunda/ttllm && ./install.sh
 ```
@@ -167,18 +167,20 @@ curl -s http://localhost:50021/version
 
 ### ② llama-server (LLM)
 ```bash
-cd ~/AIzunda/llama.cpp/build/bin
+cd ~/AIassistant/llama.cpp/build/bin
 ./llama-server \
     -m ~/qwen4/Qwen4-35B-A3B-Q4_K-00001-of-00003.gguf \
+    -md ~/qwen4/MTP/dflash-Qwen4-35B-A3B-Q8_0.gguf \
     --host 127.0.0.1 --port 9931 \
-    -ngl 99 -c 8192
+    -ngl 999 -ngld 999 -fa on -c 32768 -np 1 \
+    --spec-type draft-dflash2 --spec-draft-n-max 3
 ```
 
-### ③ ttllm bridge (WhisperX + LLM)
+### ③ ttllm bridge (Kanaria + Qwen4 + DFlash2)
 ```bash
 cd ~/AIzunda/ttllm && ./run.sh
 # Swagger UI at http://localhost:8001/docs
-curl -X POST http://localhost:8001/warmup  # preload WhisperX (recommended)
+curl -X POST http://localhost:8001/warmup  # preload Kanaria (recommended)
 ```
 
 ### ④ three-vrm (VRM viewer + VOICEVOX relay)

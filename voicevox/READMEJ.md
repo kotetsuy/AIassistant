@@ -115,9 +115,9 @@ synthesize("こんにちは、ずんだもんなのだ！")
 ```
 マイク入力
    ↓
-WhisperX (STT) - ~/AIassistant/whisperX-rocm (~/AIzunda/whisperX-rocm symlink)
+Kanaria v1.0 (STT) — ttllm, localhost:8001
    ↓ テキスト
-llama-server (LLM) - Qwen4-35B-A3B, localhost:9931
+llama-server (LLM) — Qwen4-35B-A3B + DFlash2, localhost:9931
    ↓ 応答テキスト
 VOICEVOX Engine (TTS) ← ここ - localhost:50021
    ↓ WAV音声
