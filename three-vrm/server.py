@@ -2,7 +2,7 @@
 """
 TalkingHead サーバー
 - http://localhost:8000/zundamon.html  ← ブラウザで開く
-- POST /speak  {"text": "...", "speaker_id": 3}  ← パイプラインから呼ぶ
+- POST /speak  {"text": "...", "speaker_id": 127}  ← パイプラインから呼ぶ
 """
 import asyncio
 import base64
@@ -16,6 +16,7 @@ import aiohttp
 from aiohttp import web
 
 VOICEVOX_URL = os.getenv("VOICEVOX_URL", "http://localhost:50021")
+DEFAULT_SPEAKER_ID = 127  # ブイブイ・コバコ（ノーマル）
 TTLLM_URL = os.getenv("TTLLM_URL", "http://localhost:8001")
 TTLLM_TIMEOUT = float(os.getenv("TTLLM_TIMEOUT", "180"))
 VRM_DIR = os.path.expanduser("~/AIassistant/vroid")
@@ -189,7 +190,7 @@ async def _synthesize_and_broadcast(text: str, speaker_id: int) -> dict:
 async def speak_handler(request: web.Request) -> web.Response:
     data = await request.json()
     text: str = data.get("text", "").strip()
-    speaker_id: int = data.get("speaker_id", 3)
+    speaker_id: int = data.get("speaker_id", DEFAULT_SPEAKER_ID)
 
     if not text:
         return web.json_response({"error": "no text"}, status=400)
@@ -207,7 +208,7 @@ async def voice_chat_speak_handler(request: web.Request) -> web.Response:
     reader = await request.multipart()
 
     audio_field = None
-    speaker_id = 3
+    speaker_id = DEFAULT_SPEAKER_ID
     system: str | None = None
     history: str | None = None
     temperature = 0.7
@@ -334,7 +335,7 @@ async def voice_chat_speak_stream_handler(request: web.Request) -> web.Response:
     reader = await request.multipart()
 
     audio_field = None
-    speaker_id = 3
+    speaker_id = DEFAULT_SPEAKER_ID
     system: str | None = None
     history: str | None = None
     temperature = 0.7
@@ -512,7 +513,7 @@ async def stt_chat_stream_handler(request: web.Request) -> web.WebSocketResponse
     ws = web.WebSocketResponse(heartbeat=30)
     await ws.prepare(request)
 
-    speaker_id = int(request.query.get("speaker_id", "3"))
+    speaker_id = int(request.query.get("speaker_id", str(DEFAULT_SPEAKER_ID)))
     turn_id = uuid.uuid4().hex
     transcript = ""
 
@@ -732,9 +733,9 @@ if __name__ == "__main__":
     print("TalkingHead server: http://localhost:8000")
     print("Avatar page:        http://localhost:8000/zundamon.html")
     print("Speak endpoint:     POST http://localhost:8000/speak")
-    print('  body: {"text": "ずんだもんなのだ", "speaker_id": 3}')
+    print('  body: {"text": "こんにちは、ナツだよ！", "speaker_id": 127}')
     print("Voice chat endpoint: POST http://localhost:8000/voice_chat_speak")
-    print("  multipart: audio=<file> [speaker_id=3] [system=...] [history=...]")
+    print("  multipart: audio=<file> [speaker_id=127] [system=...] [history=...]")
     print(f"  ttllm: {TTLLM_URL}  (WhisperX + llama.cpp)")
     print(f"  voicevox: {VOICEVOX_URL}")
     print("=" * 50)

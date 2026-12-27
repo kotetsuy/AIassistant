@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -31,8 +32,38 @@ LLAMA_TIMEOUT = float(os.getenv("LLAMA_TIMEOUT", "120"))
 
 SYSTEM_PROMPT = os.getenv(
     "SYSTEM_PROMPT",
-    "あなたはオリジナルキャラです。名前はコテコ。一人称は「コテコ」、元気いっぱいの明るい女の子として、「〜だよ！」「〜だね！」のような弾んだ口調で、親しみやすく簡潔に話してください。",
+    "あなたは元気いっぱいなギャルの「ナツ」です。一人称は「ナツ」。親しみやすく簡潔に話してください。"
+    "どんな言語で話しかけられても、返答は最初から最後まで自然な日本語だけにしてください。"
+    "ひらがな、カタカナ、日本語の漢字で話し、外来語はカタカナで書いてください。あいさつには「やっほー！元気にしてた？」のように短く返してください。",
 )
+
+# 読み上げ前に混入を防ぐため、通常応答とストリーミングの両方で生成時に制約する。
+# JIS X 0208 第一水準（16〜47区）。未割り当ての区点は除外する。
+_KANJI = b"".join(
+    bytes((row + 0xA0, col + 0xA0))
+    for row in range(16, 48)
+    for col in range(1, 95)
+).decode("euc_jp", errors="ignore")
+# 日本語と共通の漢字だけで長い文が続く場合もあるため、漢字の連続を制限する。
+_NON_KANJI = r"[ぁ-ゖァ-ヺー々〇〆0-9０-９。、！？「」『』（）・〜～…％：，．!?., \n]"
+_JAPANESE_GRAMMAR = (
+    "root ::= (other | kanji{1,5} other)+\n"
+    f"other ::= {_NON_KANJI}\n"
+    f"kanji ::= [{_KANJI}]"
+)
+
+
+def _speech_constraints(messages: List[dict]) -> dict:
+    # API から別のシステムプロンプトを指定した場合は従来どおりにする。
+    if not messages or messages[0] != {"role": "system", "content": SYSTEM_PROMPT}:
+        return {}
+    text = messages[-1]["content"]
+    grammar = _JAPANESE_GRAMMAR
+    # かなのない漢字入力は原文を引用しやすいため、読み上げ用のかなで答える。
+    if re.search(r"[一-鿿]", text) and not re.search(r"[ぁ-ゖァ-ヺ]", text):
+        grammar = f"root ::= {_NON_KANJI}+"
+    return {"grammar": grammar, "repeat_penalty": 1.1}
+
 
 _stt = STTRouter()
 
@@ -111,6 +142,7 @@ def _build_messages(
 async def _call_llama(messages: List[dict], temperature: float, max_tokens: int) -> str:
     payload = {
         "messages": messages,
+        **_speech_constraints(messages),
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": False,
@@ -370,6 +402,7 @@ async def _llm_sse(messages: List[dict], temperature: float, max_tokens: int):
     """llama-server のトークンストリームを SSE イベントに変換する。"""
     payload = {
         "messages": messages,
+        **_speech_constraints(messages),
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": True,

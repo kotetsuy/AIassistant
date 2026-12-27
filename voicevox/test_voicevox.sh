@@ -1,8 +1,8 @@
 #!/bin/bash
 # VOICEVOX動作確認スクリプト
-# speaker=3: ずんだもん（ノーマル）
-TEXT="${1:-こんにちは、ずんだもんなのだ！}"
-SPEAKER="${2:-3}"
+# speaker=127: ブイブイ・コバコ（ノーマル）
+TEXT="${1:-こんにちは、ナツだよ！}"
+SPEAKER="${2:-127}"
 OUTPUT="${3:-/tmp/zundamon_test.wav}"
 
 curl -s -X POST "http://localhost:50021/audio_query" \

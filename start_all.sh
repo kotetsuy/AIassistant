@@ -56,7 +56,7 @@ LLAMA_HOST="127.0.0.1"
 LLAMA_PORT="9931"
 
 VOICEVOX_CONTAINER="voicevox_engine"
-VOICEVOX_IMAGE="voicevox/voicevox_engine:cpu-ubuntu24.04-0.26.0"
+VOICEVOX_IMAGE="voicevox/voicevox_engine:cpu-ubuntu24.04-0.26.2"
 
 TTLLM_DIR="/home/$USER/AIassistant/ttllm"
 THREE_VRM_DIR="/home/$USER/AIassistant/three-vrm"

@@ -2,7 +2,7 @@
 <html lang="ja">
     <head>
         <meta charset="UTF-8" />
-        <title>AIアシスタント</title>
+        <title>AIアシスタント ナツ</title>
         <style>
             *,
             *::before,
@@ -172,11 +172,11 @@
             import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
             import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-            const VRM_URL = "http://localhost:8000/vrm/koteko.vrm";
+            const VRM_URL = "http://localhost:8000/vrm/NatsuTareme_Mac.vrm";
             const WS_URL = `ws://${location.host}/ws`;
 
             const VOICE_CHAT_URL = "/voice_chat_speak_stream";
-            const SPEAKER_ID = 3;
+            const SPEAKER_ID = 127;
 
             // ストリーミング STT。発話中から認識を進めるので、録音停止後の待ち
             // 時間がほぼ消える。使えるのは NeMo バックエンドのときだけで、
@@ -276,8 +276,8 @@
                 0.1,
                 20,
             );
-            camera.position.set(0, 1.35, 1.2);
-            camera.lookAt(0, 1.4, 0);
+            camera.position.set(0, 1.55, 1.2);
+            camera.lookAt(0, 1.6, 0);
 
             const light = new THREE.DirectionalLight(0xffffff, 1.2);
             light.position.set(1, 2, 2);
@@ -927,6 +927,6 @@
                 🎤
             </button>
         </div>
-        <div id="credit">VOICEVOX:ずんだもん</div>
+        <div id="credit">VOICEVOX:ブイブイ・コバコ</div>
     </body>
 </html>
