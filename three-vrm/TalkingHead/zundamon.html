@@ -172,7 +172,7 @@
             import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
             import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-            const VRM_URL = "http://localhost:8000/vrm/NatsuTareme_Deep_Mac.vrm";
+            const VRM_URL = "http://localhost:8000/vrm/Natsu_V2_Light_Soft.vrm";
             const WS_URL = `ws://${location.host}/ws`;
 
             const VOICE_CHAT_URL = "/voice_chat_speak_stream";
@@ -276,8 +276,30 @@
                 0.1,
                 20,
             );
-            camera.position.set(0, 1.55, 1.2);
-            camera.lookAt(0, 1.6, 0);
+            function alignCameraToEyes() {
+                const left = vrm.humanoid.getRawBoneNode("leftEye");
+                const right = vrm.humanoid.getRawBoneNode("rightEye");
+                const eyeY = left && right
+                    ? (left.getWorldPosition(new THREE.Vector3()).y +
+                       right.getWorldPosition(new THREE.Vector3()).y) / 2
+                    : 1.6;
+                camera.position.set(0, eyeY, 1.2);
+                camera.lookAt(0, 1.6, 0);
+
+                if (vrm.lookAt) {
+                    vrm.lookAt.target = camera;
+                    // 小さな顔の動きを同じ角度の眼球回転で補正し、モデルの可動域は守る。
+                    const applier = vrm.lookAt.applier;
+                    for (const range of [
+                        applier.rangeMapHorizontalInner,
+                        applier.rangeMapHorizontalOuter,
+                        applier.rangeMapVerticalUp,
+                        applier.rangeMapVerticalDown,
+                    ]) {
+                        if (range?.outputScale > 0) range.inputMaxValue = range.outputScale;
+                    }
+                }
+            }
 
             const light = new THREE.DirectionalLight(0xffffff, 1.2);
             light.position.set(1, 2, 2);
@@ -445,6 +467,7 @@
 
                     // 既定ポーズ: 両手を下ろす (T-pose → 自然立ち)
                     applyRestPose();
+                    alignCameraToEyes();
 
                     setStatus("Ready — click to enable audio");
                     console.log("VRM loaded:", vrm);
