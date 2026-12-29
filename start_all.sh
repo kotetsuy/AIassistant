@@ -56,7 +56,7 @@ LLAMA_HOST="127.0.0.1"
 LLAMA_PORT="9931"
 
 VOICEVOX_CONTAINER="voicevox_engine"
-VOICEVOX_IMAGE="voicevox/voicevox_engine:cpu-ubuntu24.04-0.26.2"
+VOICEVOX_IMAGE="voicevox/voicevox_engine:cpu-ubuntu24.04-0.27.0"
 
 TTLLM_DIR="/home/$USER/AIassistant/ttllm"
 THREE_VRM_DIR="/home/$USER/AIassistant/three-vrm"
@@ -150,7 +150,7 @@ else
     docker run -d \
         --name "$VOICEVOX_CONTAINER" \
         --restart unless-stopped \
-        -p 50021:50021 -v voicevox_engine_data_20261026:/home/user/.local/share/voicevox-engine \
+        -p 50021:50021 -v voicevox_engine_data_20261229:/home/user/.local/share/voicevox-engine \
         "$VOICEVOX_IMAGE" --host 0.0.0.0 >/dev/null
 fi
 
