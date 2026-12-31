@@ -191,10 +191,15 @@ To avoid the T-pose stand-still look, a small rotation is applied every frame
 
 | Body part | Frequency | Amplitude |
 |---|---|---|
-| spine / chest (X axis, breathing) | 0.25 Hz | ±0.7° |
-| spine / chest (Z axis, side sway) | 0.13 Hz (different phase) | ±1.1° |
-| head (X axis) | 0.10 Hz | ±0.9° |
-| head (Y axis) | 0.08 Hz | ±1.7° |
+| spine / chest (X, breathing) | 0.25 Hz | ±0.69° / ±0.46° |
+| shoulders (Z, breathing) | 0.25 Hz | ±0.34° in opposite directions |
+| spine / chest (Z, sway) | 0.13 / 0.169 Hz | ±1.15° / ±0.69° |
+| head (X / Y, excluding gaze tracking) | ~0.10 / 0.08 Hz | ±0.57° / ±0.80° |
+
+Blinks last 0.24 seconds, with a random 2.2–5.7 second gap after reopening.
+The eyes glance near the camera and the head follows more slowly, targeting 40% of the gaze angle.
+The idle `relaxed` expression fades up to 12% and fades out during speech.
+Mouth shapes still follow VOICEVOX timing.
 
 The pose is set before `vrm.update(delta)`, so the VRM's spring bones (hair, skirt, etc.)
 follow naturally as secondary motion.
